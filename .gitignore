@@ -42,3 +42,5 @@ accounts.json
 # tsBuildInfoFile 指向 ./node_modules/.tmp/…，本不会生成在根目录；此条仅防止将来
 # 有人改动配置后污染工作区）
 tsconfig.tsbuildinfo
+# 构建缓存（vue-tsc --incremental 产物）
+*.tsbuildinfo
