@@ -134,7 +134,7 @@ function makeLog(
     args: eventName === 'Transfer'
       ? { from: args.from, to: args.to }
       : {},
-  } as never) as `0x${string}`[]
+  } as never) as [`0x${string}`, ...`0x${string}`[]]
   const data = eventName === 'Transfer'
     ? encodeAbiParameters([{ type: 'uint256' }], [args.value])
     : encodeAbiParameters(
@@ -151,7 +151,7 @@ function makeLog(
     blockHash: `0x${'cd'.repeat(32)}`,
     logIndex: 0,
     removed: false,
-  } as Log
+  } as unknown as Log
 }
 
 describe('decodeLog', () => {
