@@ -67,6 +67,7 @@ export class SolcWorkerClient {
     const id = this.nextId++
     return new Promise<CompileResult>(resolve => {
       const timer = setTimeout(() => {
+        this.pending.delete(id)
         resolve({
           ok: false,
           reason: 'compile-error',
