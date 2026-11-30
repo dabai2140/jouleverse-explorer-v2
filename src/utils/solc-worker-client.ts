@@ -38,8 +38,11 @@ export class SolcWorkerClient {
     entry.resolve(event.data.result)
   }
 
-  constructor(worker: WorkerLike, private timeoutMs = DEFAULT_TIMEOUT_MS) {
+  private timeoutMs: number
+
+  constructor(worker: WorkerLike, timeoutMs = DEFAULT_TIMEOUT_MS) {
     this.worker = worker
+    this.timeoutMs = timeoutMs
     this.worker.addEventListener('message', this.onMessage)
   }
 

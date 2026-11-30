@@ -165,6 +165,8 @@ export async function compileInBrowser(req: CompileRequest, base = './'): Promis
 // Worker 消息协议（worker 文件与主线程共用这两个类型）
 // ---------------------------------------------------------------------------
 export interface WorkerRequest { id: number; request: CompileRequest }
-export type WorkerResponse =
-  | { id: number; result: CompileSuccess }
-  | { id: number; result: CompileFailure }
+// 注意：这里不能写成 `{id,result:CompileSuccess} | {id,result:CompileFailure}`。
+// 那样 TypeScript 会把「带 id 的成功结果」判为不可赋值给联合类型
+// （联合的每个分支都要求 result 是**具体**那一种），
+// 而 `CompileResult` 本身已经是可判别联合，用它可以正常收窄。
+export interface WorkerResponse { id: number; result: CompileResult }
