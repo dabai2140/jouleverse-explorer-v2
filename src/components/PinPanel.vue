@@ -1,5 +1,5 @@
 <template>
-  <div class="pin-panel">
+  <div v-if="hasPins" class="pin-panel">
     <div class="pin-head">
       <h3>📌 重点关注</h3>
       <button class="pin-refresh" :disabled="loading" @click="load">
@@ -25,7 +25,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { getPublicClient } from '@wagmi/core'
 import { config } from '../stores/wallet'
 import { evaluatePinExpr, type PinEnv } from '../utils/pinExpr'
@@ -46,6 +46,8 @@ interface PinItem {
   condThen?: string
   condElse?: string
 }
+
+const hasPins = computed(() => (props.contract.pins?.length ?? 0) > 0)
 
 const items = ref<PinItem[]>([])
 const loading = ref(false)
@@ -103,7 +105,7 @@ async function load() {
           env[p.label] = finalValue
 
           if (p.cond) {
-            const condVal = evaluatePinExpr(p.cond.expr, env)
+            const condVal = evaluatePinExpr(p.cond.expr, { ...env, v: raw })
             item.cond = true
             item.condOk = condVal === true || condVal === 'true' || (typeof condVal === 'number' && condVal !== 0)
             item.condThen = p.cond.then
