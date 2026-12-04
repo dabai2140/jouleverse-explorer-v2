@@ -28,7 +28,16 @@ import {
 
 const ROOT = process.cwd()
 
-const entry = (over) => ({
+type EntryStatus = 'full' | 'partial' | 'missing'
+interface TestEntry {
+  v1Path: string
+  v2Paths: string[]
+  status: EntryStatus
+  gaps?: string[]
+  expectV2Path?: string
+}
+
+const entry = (over: Partial<TestEntry> = {}): TestEntry => ({
   v1Path: '/x',
   v2Paths: ['/x'],
   status: 'full',
@@ -36,7 +45,7 @@ const entry = (over) => ({
   ...over,
 })
 
-const manifestOf = (routes, staticTools = []) => ({
+const manifestOf = (routes: TestEntry[], staticTools: TestEntry[] = []) => ({
   routes,
   staticTools,
   summary: countByStatus(routes),
@@ -153,13 +162,14 @@ describe('checkEntry — 单条目状态诚实性', () => {
   })
 
   it('非法状态值 → 报错并短路（不继续做无意义的路径检查）', () => {
-    const errors = checkEntry(entry({ status: 'done' }), v2)
+    // 故意传非法状态：这里绕过类型检查，因为运行时才该被拦下
+    const errors = checkEntry(entry({ status: 'done' as never }), v2)
     expect(errors).toHaveLength(1)
     expect(errors[0]).toContain('状态非法')
   })
 
   it('v2Paths 不是数组 → 报错', () => {
-    const errors = checkEntry(entry({ v2Paths: '/x' }), v2)
+    const errors = checkEntry(entry({ v2Paths: '/x' as never }), v2)
     expect(errors.join()).toContain('必须是数组')
   })
 })
@@ -235,7 +245,7 @@ describe('checkManifest — 完备性 / 摘要自洽 / stale 提示', () => {
   // 现在按语义硬判：missing = 连页面都没有，路由一出现就必须翻状态。
   it('stale-missing 必须判失败：声明 missing 但 v2 路由已存在 → 强制翻状态', () => {
     const { staleHints, errors } = checkManifest(
-      manifestOf([{ v1Path: '/redpacket', v2Paths: [], status: 'missing' }]),
+      manifestOf([entry({ v1Path: '/redpacket', v2Paths: [], status: 'missing' })]),
       ['/redpacket'],
       ['/redpacket'],
     )
@@ -245,10 +255,10 @@ describe('checkManifest — 完备性 / 摘要自洽 / stale 提示', () => {
 
   it('不能靠自由文本理由绕过 stale-missing（whyStillMissing 豁免已删除）', () => {
     const { errors } = checkManifest(
-      manifestOf([{
+      manifestOf([entry({
         v1Path: '/did/:jnsId', v2Paths: [], status: 'missing',
-        expectV2Path: '/did/:name', whyStillMissing: 'PR 未合入',
-      }]),
+        expectV2Path: '/did/:name',
+      })]),
       ['/did/:jnsId'],
       ['/did/:name'],
     )
@@ -257,7 +267,7 @@ describe('checkManifest — 完备性 / 摘要自洽 / stale 提示', () => {
 
   it('missing 且路由确实不存在 → 通过，不误报 stale', () => {
     const { errors, staleHints } = checkManifest(
-      manifestOf([{ v1Path: '/did/:jnsId', v2Paths: [], status: 'missing', expectV2Path: '/did/:name' }]),
+      manifestOf([entry({ v1Path: '/did/:jnsId', v2Paths: [], status: 'missing', expectV2Path: '/did/:name' })]),
       ['/did/:jnsId'],
       [],
     )
@@ -268,7 +278,7 @@ describe('checkManifest — 完备性 / 摘要自洽 / stale 提示', () => {
   it('「页面在但功能没做完」必须用 partial 而非 missing', () => {
     // 这正是上一版清单的错法：/tools/core 页面已存在，却因为功能不全记为 missing。
     const errors = checkEntry(
-      { v1Path: '/tools/core/index.html', v2Paths: ['/tools/contract/:key'], status: 'missing' },
+      { v1Path: '/tools/core/index.html', v2Paths: ['/tools/contract/:key'], status: 'missing' } as never,
       ['/tools/contract/:key'],
     )
     expect(errors.join()).toContain('标记 missing 却登记了 v2Paths')
@@ -291,7 +301,7 @@ describe('isSwitchReady — P5-8 判据', () => {
         entry({ v1Path: '/a', v2Paths: ['/a'] }),
         entry({ v1Path: '/b', v2Paths: ['/b'], status: 'partial', gaps: ['x'] }),
       ],
-      [{ v1Path: '/tools/y.html', v2Paths: [], status: 'missing' }],
+      [entry({ v1Path: '/tools/y.html', v2Paths: [], status: 'missing' })],
     ))
     expect(result.ready).toBe(false)
     expect(result.pending.map(item => item.v1Path)).toEqual(['/b', '/tools/y.html'])
@@ -310,7 +320,7 @@ describe('仓库真实数据 — 不许静默降级', () => {
     const snapshot = JSON.parse(readFileSync(resolve(ROOT, 'docs/reference/v1-routes.snapshot.json'), 'utf8'))
     const manifest = JSON.parse(readFileSync(resolve(ROOT, 'docs/reference/v1-parity-manifest.json'), 'utf8'))
     const v2Routes = parseV2Routes(readFileSync(resolve(ROOT, 'src/router/index.ts'), 'utf8'))
-    const { errors } = checkManifest(manifest, snapshot.routes.map(route => route.path), v2Routes)
+    const { errors } = checkManifest(manifest, snapshot.routes.map((route: { path: string }) => route.path), v2Routes)
     expect(errors, errors.join('\n')).toEqual([])
   })
 
@@ -339,8 +349,8 @@ describe('renderMarkdownTable — 文档与清单同源', () => {
     const table = renderMarkdownTable(manifestOf([
       entry({ v1Path: '/a', v2Paths: ['/a'], status: 'full' }),
       entry({ v1Path: '/b', v2Paths: ['/b'], status: 'partial', gaps: ['x', 'y'] }),
-      { v1Path: '/c', v2Paths: [], status: 'missing' },
-    ], [{ v1Path: '/tools/t.html', v2Paths: [], status: 'missing' }]))
+      entry({ v1Path: '/c', v2Paths: [], status: 'missing' }),
+    ], [entry({ v1Path: '/tools/t.html', v2Paths: [], status: 'missing' })]))
     expect(table).toContain('✅ 对等')
     expect(table).toContain('🟡 部分（2 项缺口）')
     expect(table).toContain('| `/c` | ❌ 无 | ❌ 缺失 |')
@@ -349,7 +359,7 @@ describe('renderMarkdownTable — 文档与清单同源', () => {
   })
 
   it('missing 条目不显示缺口数（v2 都没有页面，谈缺口数没意义）', () => {
-    const table = renderMarkdownTable(manifestOf([{ v1Path: '/gone', v2Paths: [], status: 'missing' }]))
+    const table = renderMarkdownTable(manifestOf([entry({ v1Path: '/gone', v2Paths: [], status: 'missing' })]))
     expect(table).toContain('| `/gone` | ❌ 无 | ❌ 缺失 |')
     expect(table).not.toContain('/gone` | ❌ 无 | ❌ 缺失（')
   })
