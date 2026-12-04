@@ -23,6 +23,7 @@ import {
   normalizeV1Path,
   parseV1Routes,
   parseV2Routes,
+  renderMarkdownTable,
 } from '../scripts/v1-parity-check.mjs'
 
 const ROOT = process.cwd()
@@ -330,5 +331,64 @@ describe('guessV2Path — 仅用于 stale 提示的启发式', () => {
 
   it('猜不到时返回 null（不瞎猜，避免假 stale 噪音）', () => {
     expect(guessV2Path('/block/:blockId')).toBeNull()
+  })
+})
+
+describe('renderMarkdownTable — 文档与清单同源', () => {
+  it('三态图标与缺口数都渲染出来', () => {
+    const table = renderMarkdownTable(manifestOf([
+      entry({ v1Path: '/a', v2Paths: ['/a'], status: 'full' }),
+      entry({ v1Path: '/b', v2Paths: ['/b'], status: 'partial', gaps: ['x', 'y'] }),
+      { v1Path: '/c', v2Paths: [], status: 'missing' },
+    ], [{ v1Path: '/tools/t.html', v2Paths: [], status: 'missing' }]))
+    expect(table).toContain('✅ 对等')
+    expect(table).toContain('🟡 部分（2 项缺口）')
+    expect(table).toContain('| `/c` | ❌ 无 | ❌ 缺失 |')
+    expect(table).toContain('| v1 工具页 |')
+    expect(table).toContain('/tools/t.html')
+  })
+
+  it('missing 条目不显示缺口数（v2 都没有页面，谈缺口数没意义）', () => {
+    const table = renderMarkdownTable(manifestOf([{ v1Path: '/gone', v2Paths: [], status: 'missing' }]))
+    expect(table).toContain('| `/gone` | ❌ 无 | ❌ 缺失 |')
+    expect(table).not.toContain('/gone` | ❌ 无 | ❌ 缺失（')
+  })
+})
+
+describe('回归：checkManifest 不得返回叫 ready 的裸对象', () => {
+  // 2026-12-04 实测踩到：字段名若叫 `ready`，调用方写
+  // `const { ready } = checkManifest(...)` 会拿到 { ready, pending } 对象，
+  // 它恒为 truthy → 直接输出「切换就绪」。故字段改名 switchReady。
+  it('返回值用 switchReady 承载 { ready, pending }，且 ready 是布尔', () => {
+    const result = checkManifest(manifestOf([
+      entry({ v1Path: '/a', v2Paths: ['/a'] }),
+    ]), ['/a'], ['/a'])
+    expect(result).not.toHaveProperty('ready')
+    expect(typeof result.switchReady.ready).toBe('boolean')
+    expect(result.switchReady.ready).toBe(true)
+  })
+
+  it('有未打勾项时 switchReady.ready 必须是 false（不能被对象真值骗）', () => {
+    const result = checkManifest(manifestOf([
+      entry({ v1Path: '/a', v2Paths: ['/a'], status: 'partial', gaps: ['x'] }),
+    ]), ['/a'], ['/a'])
+    expect(result.switchReady.ready).toBe(false)
+    expect(result.switchReady.pending).toHaveLength(1)
+  })
+})
+
+describe('生成的对照表不得与清单漂移', () => {
+  it('docs/reference/v1-parity-table.generated.md 必须等于当前清单的渲染结果', () => {
+    const manifest = JSON.parse(readFileSync(resolve(ROOT, 'docs/reference/v1-parity-manifest.json'), 'utf8'))
+    const generated = readFileSync(resolve(ROOT, 'docs/reference/v1-parity-table.generated.md'), 'utf8')
+    const expected = renderMarkdownTable(manifest)
+    // 只比表格主体：文件里还有生成标记与合计行，那些由脚本输出、单独断言
+    expect(generated, '对照表已漂移，请跑 npm run check:parity -- --markdown > docs/reference/v1-parity-table.generated.md')
+      .toContain(expected)
+  })
+
+  it('生成文件必须带「请勿手改」标记（防止有人以为手改它是对的做法）', () => {
+    const generated = readFileSync(resolve(ROOT, 'docs/reference/v1-parity-table.generated.md'), 'utf8')
+    expect(generated.split('\n')[0]).toContain('请勿手改')
   })
 })

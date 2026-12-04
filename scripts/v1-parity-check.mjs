@@ -228,8 +228,10 @@ export function checkManifest(manifest, v1RoutePaths, v2RoutePaths) {
     }
   }
 
-  const ready = isSwitchReady(manifest)
-  return { errors, staleHints, actual, actualStatic, ready }
+  // 注意：这里字段名刻意叫 switchReady 而不是 ready —— 它是 { ready, pending } 对象，
+  // 叫 ready 会让人写成 `const { ready } = checkManifest(...)` 然后拿到一个恒真值。
+  // 2026-12-04 实测正是这么写错的：markdown 分支报「切换就绪」，实际 13 项未打勾。
+  return { errors, staleHints, actual, actualStatic, switchReady: isSwitchReady(manifest) }
 }
 
 /**
@@ -269,6 +271,30 @@ export function guessV2Path(v1Path) {
   return null
 }
 
+// ── 3. Markdown 渲染（给文档用，避免再手写一份会腐烂的对照表）──────
+
+/**
+ * 由清单直接渲染 §2.1 的对照表片段。
+ * 手写表已经腐烂过四次，这里让文档与清单同源：改清单 = 改文档。
+ */
+export function renderMarkdownTable(manifest) {
+  const icon = { full: '✅ 对等', partial: '🟡 部分', missing: '❌ 缺失' }
+  const row = entry => {
+    const v2 = entry.v2Paths?.length ? entry.v2Paths.map(path => '`' + path + '`').join(' / ') : '❌ 无'
+    const gap = entry.gaps?.length ? `（${entry.gaps.length} 项缺口）` : ''
+    return `| \`${entry.v1Path}\` | ${v2} | ${icon[entry.status]}${gap} |`
+  }
+  return [
+    '| v1 路由 | v2 对应 | 对等状态 |',
+    '|---|---|---|',
+    ...(manifest.routes ?? []).map(row),
+    '',
+    '| v1 工具页 | v2 对应 | 对等状态 |',
+    '|---|---|---|',
+    ...(manifest.staticTools ?? []).map(row),
+  ].join('\n')
+}
+
 // ── 3. CLI ────────────────────────────────────────────────────
 
 function readJson(file) {
@@ -295,6 +321,29 @@ function main() {
       console.error('❌ 未解析出任何 v1 路由：v1 app.js 结构可能已变，拒绝用空清单放行')
       process.exit(1)
     }
+  }
+
+  if (args.includes('--markdown')) {
+    const manifest = readJson(MANIFEST_FILE)
+    const snapshot = readJson(SNAPSHOT_FILE)
+    const v2Routes = parseV2Routes(readFileSync(resolve(ROOT, V2_ROUTER_FILE), 'utf8'))
+    const { actual, actualStatic, switchReady } = checkManifest(
+      manifest, snapshot.routes.map(route => route.path), v2Routes,
+    )
+    const { ready, pending } = switchReady
+    console.log('<!-- 由 scripts/v1-parity-check.mjs --markdown 生成，请勿手改 -->')
+    console.log('')
+    console.log(renderMarkdownTable(manifest))
+    console.log('')
+    console.log(
+      `**合计**：${actual.total} 条 v1 路由（full ${actual.full} / partial ${actual.partial} / `
+      + `missing ${actual.missing}）；工具页 ${actualStatic.total} 个（full ${actualStatic.full} / `
+      + `partial ${actualStatic.partial} / missing ${actualStatic.missing}）。`,
+    )
+    console.log(ready
+      ? '**切换就绪**：全部对等项已打勾，v1 可安全 302。'
+      : `**尚未切换就绪**：还有 ${pending.length} 项未打勾。`)
+    return
   }
 
   if (args.includes('--refresh-snapshot')) {
