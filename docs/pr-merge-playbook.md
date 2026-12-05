@@ -41,6 +41,13 @@
 
 **除 #103 外全部干净合并。** 这是个好消息，也说明「积压 11 个 PR 所以不敢合」的担心被高估了。
 
+> 上表可用一条命令复现（2026-12-05 新增，已实测输出与上表一致）：
+> ```bash
+> node scripts/merge-rehearsal.mjs
+> ```
+> 它只输出三态，**不替你解冲突**——「#101 与 #103 两套都要留」是读代码得出的结论，
+> 脚本推不出来。另见 §九。
+
 > 注：`docs/feature-roadmap.md` 与 `docs/v1-parity-checklist.md` 每个 PR 都改，
 > 但**它们不是这次合并的障碍**——见 §四，处理方式是「以主线为准 + 合完全量重算」。
 
@@ -205,5 +212,33 @@ done
 
 ---
 
+## 九、配套工具
+
+`scripts/merge-rehearsal.mjs`（本分支新增）：
+
+```bash
+node scripts/merge-rehearsal.mjs                  # 试合全部 open PR（走 GitHub API，无需 gh CLI）
+node scripts/merge-rehearsal.mjs --branches a b   # 只试指定分支
+node scripts/merge-rehearsal.mjs --json           # 机器可读
+node scripts/merge-rehearsal.mjs --keep           # 保留 worktree 供人工继续解
+```
+
+三态语义：
+
+| 状态 | 含义 | 该怎么办 |
+|---|---|---|
+| `OK` | 干净合并 | 直接合 |
+| `DOCS_RESOLVED` | 只有 `docs/*.md` 类冲突，已按主线版本自动解决**并继续累积** | 合完后一次性重算路线图（§四） |
+| `CONFLICT` | 有代码（含 `package.json`）冲突，已 abort | 必须人读代码决定（§三） |
+
+⚠️ 它**只报告、不判断**。`package.json` 被刻意归为「代码」而不是文档：
+它的冲突是两个 script 条目互斥，合错会静默少一个命令。
+
+⚠️ 按序累积是关键：脚本必须让「仅文档冲突」的分支继续进入累积状态，
+否则后面依赖它的分支会看不到真实冲突（第一版就栽在这里，输出「0 个代码冲突」）。
+
+---
+
 *最后更新：2026-12-05（大白 💎）—— 首版。全部结论来自 `/tmp/jv2-land` 实际合并演练，
-合并后 build/vitest/roadmap 三项门禁实跑记录见 §五。*
+合并后 build/vitest/roadmap 三项门禁实跑记录见 §五。同日补 §九 配套工具
+`scripts/merge-rehearsal.mjs`，一条命令可复现 §二 的表格。*
