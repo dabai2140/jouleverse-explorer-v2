@@ -5,13 +5,13 @@
     "只许增不许减：少了路由/视图/资产/合约工具，或地址被改，门禁会红。",
     "确属有意变更（如合约迁移），必须 --update 并在 PR 描述里写明原因。"
   ],
-  "updatedAt": "2026-12-04",
+  "updatedAt": "2026-12-07",
   "summary": {
-    "routes": 20,
-    "views": 22,
+    "routes": 27,
+    "views": 26,
     "designSystem": 6,
-    "coreAssets": 7,
-    "toolboxContracts": 12
+    "coreAssets": 11,
+    "toolboxContracts": 17
   },
   "routes": [
     "/",
@@ -20,14 +20,21 @@
     "/blocks",
     "/contracts",
     "/core/checkin",
+    "/cryptojunks",
+    "/cryptojunks/page/:pageId",
+    "/cryptojunks/page/:pageId/id/:junkId",
+    "/did/:jnsId",
     "/domains",
     "/jns",
     "/jns/:name",
     "/jnsvote",
     "/jnsvote/:id",
+    "/redpacket",
+    "/redpacket/:packetId",
     "/tools",
     "/tools/analytics",
     "/tools/contract/:key",
+    "/tools/custom",
     "/tools/integration",
     "/tools/merkle",
     "/tools/multisig",
@@ -45,6 +52,9 @@
     "CoreCheckinStats.vue",
     "CoreIdCheckIn.vue",
     "CoreIdSection.vue",
+    "CryptoJunks.vue",
+    "CustomAbi.vue",
+    "DidProfile.vue",
     "Home.vue",
     "JNSQuery.vue",
     "JNSVote.vue",
@@ -54,6 +64,7 @@
     "Multisig.vue",
     "NetworkReadiness.vue",
     "ReceiptVerifier.vue",
+    "RedPacket.vue",
     "ToolsHome.vue",
     "TransactionDetail.vue",
     "Validators.vue",
@@ -74,6 +85,16 @@
       "address": "0x8d214415b9c5F5E4Cf4CbCfb4a5DEd47fb516392"
     },
     {
+      "key": "cryptojunks",
+      "kind": "erc721",
+      "address": "0x1b1d15726d64c5027b627138f2bf051cc1EF2680"
+    },
+    {
+      "key": "flyingj",
+      "kind": "erc721",
+      "address": "0x045B997B5E05DF9795985aB9e6720d94557255BE"
+    },
+    {
       "key": "j",
       "kind": "native",
       "address": null
@@ -84,6 +105,11 @@
       "address": "0xf8AbF36Bb2dc525b1E566d6B42F6Fd1BB2035b89"
     },
     {
+      "key": "jnsdaov",
+      "kind": "erc721",
+      "address": "0x9F57e77585E05CA7Def98f3171F448Fc8eb13A83"
+    },
+    {
       "key": "jnsvote",
       "kind": "erc721",
       "address": "0xEf1f38e95dd7F4FB564535F9317ecB3Bd419DA50"
@@ -91,7 +117,12 @@
     {
       "key": "jti",
       "kind": "erc721",
-      "address": "0x826971d988d7d86Fdc9062A3f63E7b18D32Bc8EB"
+      "address": "0x7e722837Ff19BE2687c2089DBf70D064fB9622AE"
+    },
+    {
+      "key": "planet",
+      "kind": "erc721",
+      "address": "0x9c100856f5C60a3ec87Aa408567304DB2AfC241F"
     },
     {
       "key": "popbadge",
@@ -111,6 +142,11 @@
       "category": "eco"
     },
     {
+      "key": "ecofund1",
+      "address": "0x50fe8f7cf122CFa689A634510C1b869E790f9760",
+      "category": "eco"
+    },
+    {
       "key": "flyingj",
       "address": "0x045B997B5E05DF9795985aB9e6720d94557255BE",
       "category": "eco"
@@ -118,6 +154,11 @@
     {
       "key": "jns",
       "address": "0xf8AbF36Bb2dc525b1E566d6B42F6Fd1BB2035b89",
+      "category": "eco"
+    },
+    {
+      "key": "jnsdao-multisig",
+      "address": "0x4eF599b6E39D950D6Ddbd830fF5f95e06770C1B3",
       "category": "eco"
     },
     {
@@ -136,6 +177,11 @@
       "category": "eco"
     },
     {
+      "key": "jti2config",
+      "address": "0x77136ef358f55E20E7d51259fa47D3D68C9324db",
+      "category": "eco"
+    },
+    {
       "key": "jvcore",
       "address": "0x8d214415b9c5F5E4Cf4CbCfb4a5DEd47fb516392",
       "category": "core"
@@ -143,6 +189,11 @@
     {
       "key": "multisig",
       "address": "0x3B717119878E2db1AA7df46F5AdcF9766A01706F",
+      "category": "core"
+    },
+    {
+      "key": "node-pos",
+      "address": "0xDb11694Ed05Db4a6230BDFd0914094FE7CE73646",
       "category": "core"
     },
     {
@@ -158,6 +209,11 @@
     {
       "key": "timelock",
       "address": "0x628beb88dD440A8c5e4cC89Ab33a041f521e4323",
+      "category": "core"
+    },
+    {
+      "key": "vote-pos",
+      "address": "0xB17b6812f3Ed0eb0Df6e9F1D308C975B5daa8dC3",
       "category": "core"
     },
     {
