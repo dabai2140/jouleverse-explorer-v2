@@ -83,11 +83,11 @@
 | `/#/tx/:transactionId` | `transactionInfos.html` | `/tx/:hash` `TransactionDetail.vue` | 🟡 部分（缺 ABI 解码、地址标签、区块哈希跳转） |
 | `/#/address/:addressId` | `addressInfo.html`（618 行） | `/address/:address` `AddressDetail.vue` | 🟡 部分（资产面板覆盖 7 类，v1 有 9 类，见 §三 C） |
 | `/#/did/:jnsId` | `addressInfo.html`（DID 视图复用） | `/did/:jnsId` `DidProfile.vue` | ✅ 已对齐（2026-11-24）|
-| `/#/cryptojunks` | `junksInfo.html` | ❌ 无 | ❌ 缺失（原判「废弃」，现要求移植） |
-| `/#/cryptojunks/page/:pageId` | 同上 | ❌ 无 | ❌ 缺失 |
-| `/#/cryptojunks/page/:pageId/id/:junkId` | 同上 | ❌ 无 | ❌ 缺失 |
-| `/#/redpacket`（创建） | `redpacketInfo.html` | ❌ 无（仅 toolbox 里有 redpacket 合约工具页） | ❌ 缺失（原判「废弃」，现要求移植） |
-| `/#/redpacket/:redpacketId`（抢） | 同上 | ❌ 无 | ❌ 缺失 |
+| `/#/cryptojunks` | `junksInfo.html` | `/cryptojunks` `CryptoJunks.vue` | ✅ 已对等（P5-4，#103；supply 状态 / 像素墙 / 金灰标 / 稀有度 / 统计表） |
+| `/#/cryptojunks/page/:pageId` | 同上 | `/cryptojunks/page/:pageId` `CryptoJunks.vue` | ✅ 已对等（P5-4，#103；每页 100） |
+| `/#/cryptojunks/page/:pageId/id/:junkId` | 同上 | `/cryptojunks/page/:pageId/id/:junkId` `CryptoJunks.vue` | ✅ 已对等（P5-4，#103） |
+| `/#/redpacket`（创建） | `redpacketInfo.html` | `/redpacket` `RedPacket.vue` | ✅ 已对等（P5-5，#105；≤2000 WJ / ≤500 个 / WJ 授权 / JTI 资格） |
+| `/#/redpacket/:redpacketId`（抢） | 同上 | `/redpacket/:packetId` `RedPacket.vue` | ✅ 已对等（P5-5，#105；幸运数字 / 每地址一次 / 过期取回） |
 | `/#/jns/:jnsId` | `jnsInfo.html` | `/jns/:name` `JNSQuery.vue` | ✅ 已对齐（2026-11-24 补打赏 + owner-only mint）|
 | `/#/jnsvote/` | `jnsVoteInfo.html` | `/jnsvote` `JNSVote.vue` | ✅ 对等并超出（v2 有详情页 + 治理端） |
 | `/#/core/checkin/` | `coreCheckInInfo.html` | `/core/checkin` `CoreCheckinStats.vue` | ✅ 对等 |

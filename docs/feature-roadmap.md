@@ -53,8 +53,12 @@
 | 33 | 通用经典多签管理 | ✅ 已完成 | `Multisig.vue` | `/tools/multisig`；任意兼容地址、分页、审阅、发送前复核 |
 | 34 | 链上交易核验与记录导出工具 | ✅ 已完成 | `ReceiptVerifier.vue` + `services/receipt-verifier.ts` | `/tools/receipt`；最多5个只读请求；归属一致性/重组检查；机器可读快照导出；不等于支付/履约成功，详见 `receipt-verifier.md` |
 | 35 | 生态接入验收 | ✅ 已完成 | `NetworkReadiness.vue` + `services/network-readiness.ts` | `/tools/integration`；本地清单导出、最多8次只读请求、能力边界明确；详见network-readiness.md |
+| 36 | CryptoJunks 铭文浏览（P5-4） | ✅ 已完成 | `CryptoJunks.vue` + `utils/cryptojunks.ts` + `utils/cryptojunks-chain.ts` + `data/crypto-junks-golden.ts` | `/cryptojunks`、`/cryptojunks/page/:pageId`、`/cryptojunks/page/:pageId/id/:junkId` 三条 v1 路由；supply 状态行 / 64px 像素墙 / 金灰标 / 👑💎🌟 / 翻页 / 统计表 / 合约地址。参照表由 `scripts/gen-cryptojunks-golden.mjs` 从 v1 `golden_idx.json` 编译进产物（不运行时 fetch v1）。每页 1 个 multicall 而非 v1 的 100 个独立 call |
+| 37 | 自定义 ABI 交互 | ✅ 已完成 | `CustomAbi.vue` + `utils/custom-abi.ts` | `/tools/custom`；粘贴 ABI（或 Hardhat artifact）+ 地址 → 函数列表 / 参数校验 / calldata 生成 / 只读查询；本地解析不上传，替代 v1 `contractx` 外链（P5-6，2026-11-29） |
+| 38 | 数字身份 DID 页 | ✅ 已完成 | `DidProfile.vue` + `utils/did-resolve.ts` | `/did/:jnsId`，复用地址视图渲染绑定地址；解析三态 `ok / unbound / notfound`，未绑定不复刻 v1「把『未绑定地址』当地址编码」的空白页 bug（P5-3 第 12 项）|
+| 39 | 链上红包（创建/抢/取回） | ✅ 已完成 | `RedPacket.vue` + `composables/useRedPacket.ts` + `utils/redpacket.ts` | `/redpacket`（创建）+ `/redpacket/:packetId`（抢）；对齐 v1 `redpacketInfo.html`：≤2000 WJ / ≤500 个、WJ 授权、幸运数字抽签、JTI 资格、每地址每包一次、领取记录、过期发起人取回；合约 `openers` 为 private 无 getter，历史靠 `inspect` 有界遍历（≤500） |
 
-> **本表覆盖度自检（2026-11-03 更新，并行 PR #65/#66/#67/#68 合入后顺延编号）**：`src/views/` 下共 **22** 个视图，本表 #1–#35 已全部覆盖（0 漏项）。
+> **本表覆盖度自检（2026-11-03 更新，并行 PR #65/#66/#67/#68 合入后顺延编号）**：`src/views/` 下共 **26** 个视图，本表 #1–#39 已全部覆盖（0 漏项）。
 > 注：#29 是组件层（`components/` + `composables/`）而非独立视图，从 #36 起如再新增组件级模块可延续此编号。
 > 复算方法：
 > ```bash
