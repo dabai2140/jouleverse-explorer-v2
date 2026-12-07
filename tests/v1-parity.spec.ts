@@ -393,7 +393,7 @@ describe('生成的对照表不得与清单漂移', () => {
     const generated = readFileSync(resolve(ROOT, 'docs/reference/v1-parity-table.generated.md'), 'utf8')
     const expected = renderMarkdownTable(manifest)
     // 只比表格主体：文件里还有生成标记与合计行，那些由脚本输出、单独断言
-    expect(generated, '对照表已漂移，请跑 npm run check:parity -- --markdown > docs/reference/v1-parity-table.generated.md')
+    expect(generated, '对照表已漂移，请跑 node scripts/v1-parity-check.mjs --markdown > docs/reference/v1-parity-table.generated.md（不要用 npm run 版本：npm 会把自身 banner 写进重定向文件，生成物第一行就是 `> explorer-v2@0.0.0 check:parity`，于是「按提示重新生成后仍然红」）')
       .toContain(expected)
   })
 
