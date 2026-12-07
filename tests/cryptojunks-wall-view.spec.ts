@@ -24,11 +24,13 @@ vi.mock('../src/composables/useNftEnumeration', () => ({
   useNftEnumeration: () => enumState,
 }))
 
-const refState = vi.hoisted(() => ({ loaded: true, fail: false }))
+const refState = vi.hoisted(() => ({ loaded: true, fail: false, throw: false }))
 
 vi.mock('../src/utils/junk-reference', () => ({
   loadJunkReference: async () => {
-    if (refState.fail) throw new Error('golden_idx.json 404')
+    // 真实契约：失败**返回 null**，不抛（见 utils/junk-reference.ts 的 catch）
+    if (refState.fail) return null
+    if (refState.throw) throw new Error('golden_idx.json 404')
     return { golden: Array.from({ length: 10000 }, () => 0), alien: [], ape: [], zombie: [] }
   },
 }))
@@ -60,6 +62,7 @@ const mountWall = async (hasRoute: boolean) => {
 
 beforeEach(() => {
   refState.fail = false
+  refState.throw = false
   enumState.items = [{ tokenId: 7 }, { tokenId: 5000 }]
   enumState.loading = false
   enumState.error = ''
@@ -67,7 +70,7 @@ beforeEach(() => {
   enumState.loadMore.mockReset()
 })
 
-afterEach(() => { refState.fail = false })
+afterEach(() => { refState.fail = false; refState.throw = false })
 
 describe('CryptoJunksWall — 详情链接只在路由存在时生成', () => {
   it('P5-4 路由未注册时渲染成 div，不产生死链', async () => {
@@ -89,6 +92,13 @@ describe('CryptoJunksWall — 参照表失败要明说', () => {
   it('加载成功不提示', async () => {
     const w = await mountWall(true)
     expect(w.find('.junk-ref-warn').exists()).toBe(false)
+  })
+
+  it('即便加载器违约抛错，也不把异常抛进 mounted（否则整个 run 变红）', async () => {
+    refState.throw = true
+    const w = await mountWall(true)
+    expect(w.find('.junk-ref-warn').exists()).toBe(true)
+    expect(w.findAll('.junk-cell').length).toBeGreaterThan(0)
   })
 
   it('加载失败给出显式警告，而不是装作「都不是金标」', async () => {

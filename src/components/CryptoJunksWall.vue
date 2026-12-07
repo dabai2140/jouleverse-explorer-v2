@@ -108,9 +108,19 @@ const junkRef = ref<JunkReference | null>(null)
 const referenceLoaded = ref(false)
 
 async function ensureReference() {
-  const r = await loadJunkReference()
-  junkRef.value = r
-  referenceLoaded.value = r !== null
+  // loadJunkReference 的契约是「失败返回 null」，不抛。但这里是 onMounted 里的
+  // 首个 await：一旦它的契约被改成抛错（或在桩里抛），异常会逃出 mounted 钩子，
+  // 变成全局 unhandled rejection —— 视图看着正常，控制台一片红，
+  // 而且 vitest 会因此判整个 run 失败（2026-12-07 实测踩到）。
+  // 兜住它：拿不到参照表就退化为「无装饰」，与 loadJunkReference 返回 null 同效。
+  try {
+    const r = await loadJunkReference()
+    junkRef.value = r
+    referenceLoaded.value = r !== null
+  } catch {
+    junkRef.value = null
+    referenceLoaded.value = false
+  }
 }
 
 /** 单枚装饰（含 null 参照表 → 全 false/normal 的降级） */
