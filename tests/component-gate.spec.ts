@@ -22,7 +22,7 @@
 // 正确的做法是**把纯逻辑抽出去**（pin-panel / revert / abi-decode 都是这么做的），
 // 所以本门禁的核心不是逼人写组件测试，而是把「哪些组件还没被任何测试触达」变成可见数字。
 
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
@@ -34,21 +34,48 @@ const TESTS_DIR = join(ROOT, 'tests')
 const ALLOWLIST: Record<string, string> = {
   'ContractTool.vue':
     '648 行，钱包签名 + 事件订阅 + multicall 全在这里；纯逻辑已抽到 utils/revert.ts（14 条用例）与 utils/abi-decode.ts（14 条用例）。组件层本体待拆分后补测。',
-  'CoreAssetsPanel.vue':
-    '434 行资产面板，6 类资产各自依赖不同合约读取；纯逻辑部分在 utils/jns-holdings.ts 与 utils/amount-dual.ts 有覆盖。组件本体待按资产类型拆分。',
 }
 
 const listSpecs = () => readdirSync(TESTS_DIR).filter(n => n.endsWith('.spec.ts') || n.endsWith('.test.ts'))
 
-/** 某组件是否被任何 spec 直接 import */
-function importedByAnySpec(component: string): boolean {
-  const needles = [
-    `components/${component}`,
-    `components/${component.replace(/\.vue$/, '')}`,
+/**
+ * 某组件是否被任何 spec **真正导入**（而不是仅作为字符串被提到）。
+ *
+ * 这里是本门禁的第一个大洞（2026-12-07 实测）：原实现只做
+ * `text.includes('components/CoreAssetsPanel')`，
+ * 而 `core-assets.spec.ts` 里有一句
+ *   `readFileSync(join(ROOT, 'src/components/CoreAssetsPanel.vue'), 'utf8')`
+ * —— 它把组件源码当**文本**读来做正则断言，从未 mount 过组件。
+ * 于是「源码被读过」被算成了「组件有覆盖」，ALLOWLIST 里那条 434 行的豁免
+ * 一直被一个假覆盖顶着。
+ *
+ * 判据改成「存在一条 import 语句把它引入」：
+ *   静态 import：import X from '.../components/Name(.vue)'
+ *   动态 import：await import('.../components/Name(.vue)')
+ * 并且**不能**出现在注释里（同一份源码被 readFileSync 读进来做断言时，
+ * 里面那句 import 也会被正则命中，所以按行剥掉注释再匹配）。
+ */
+const importPatterns = (component: string) => {
+  const base = component.replace(/\.vue$/, '')
+  const esc = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return [
+    new RegExp(`^\\s*import\\s+[^'"]*from\\s+['"][^'"]*components/${esc}(\\.vue)?['"]`, 'm'),
+    new RegExp(`import\\(\\s*['"][^'"]*components/${esc}(\\.vue)?['"]\\s*\\)`, 'm'),
   ]
+}
+
+/** 去掉行注释与块注释，避免「被读作字符串的源码里的 import」造成假阳性 */
+function stripComments(src: string): string {
+  return src
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^\s*\/\/.*$/gm, '')
+}
+
+function importedByAnySpec(component: string): boolean {
+  const pats = importPatterns(component)
   for (const spec of listSpecs()) {
-    const text = readFileSync(join(TESTS_DIR, spec), 'utf8')
-    if (needles.some(n => text.includes(n))) return true
+    const text = stripComments(readFileSync(join(TESTS_DIR, spec), 'utf8'))
+    if (pats.some(re => re.test(text))) return true
   }
   return false
 }
@@ -126,4 +153,44 @@ it('门禁自身有效性：删掉任一 spec 的引用应让 uncovered 变非�
   // 反过来：真实被引用的组件必须为 true（否则判据恒假，门禁形同虚设）
   expect(importedByAnySpec('AddressWithLabel.vue')).toBe(true)
   expect(importedByAnySpec('JNSVoteGuide.vue')).toBe(true)
+})
+
+// ─────────────────────────────────────────────────────────────
+// 判据自身的有效性：改判据必须让用例变红，否则「修好了」不可验证。
+// 2026-12-07 的教训：原判据 `text.includes(...)` 会把「源码被 readFileSync 读过」
+// 当成「组件被 import 过」，ALLOWLIST 里一条 434 行的豁免就靠这个假绿撑着。
+// ─────────────────────────────────────────────────────────────
+describe('component-gate 判据自身的有效性', () => {
+  it('把源码当文本读（readFileSync）不算「被 import」', () => {
+    // 这正是 core-assets.spec.ts 原来的写法
+    const textLikeSpec = `
+      import { readFileSync } from 'node:fs'
+      const panelSrc = readFileSync(join(ROOT, 'src/components/CoreAssetsPanel.vue'), 'utf8')
+      expect(panelSrc).toContain('something')
+    `
+    const pats = importPatterns('CoreAssetsPanel.vue')
+    expect(pats.some(re => re.test(stripComments(textLikeSpec)))).toBe(false)
+  })
+
+  it('注释里写 import 也不算（避免从被读入的源码里蹭到命中）', () => {
+    const commented = `
+      // import CoreAssetsPanel from '../src/components/CoreAssetsPanel.vue'
+      /* import CoreAssetsPanel from '../src/components/CoreAssetsPanel.vue' */
+    `
+    const pats = importPatterns('CoreAssetsPanel.vue')
+    expect(pats.some(re => re.test(stripComments(commented)))).toBe(false)
+  })
+
+  it('静态与动态 import 都算数', () => {
+    const pats = importPatterns('CoreAssetsPanel.vue')
+    expect(pats.some(re => re.test(`import CoreAssetsPanel from '../src/components/CoreAssetsPanel.vue'`))).toBe(true)
+    expect(pats.some(re => re.test(`const { default: P } = await import('../src/components/CoreAssetsPanel.vue')`))).toBe(true)
+    // 省略 .vue 后缀的写法在其它 spec 里存在，也要认
+    expect(pats.some(re => re.test(`import P from '../src/components/CoreAssetsPanel'`))).toBe(true)
+  })
+
+  it('别家组件名不能被当成这家（避免前缀相似的假命中）', () => {
+    const pats = importPatterns('CoreAssetsPanel.vue')
+    expect(pats.some(re => re.test(`import X from '../src/components/CoreAssetsPanelExtra.vue'`))).toBe(false)
+  })
 })
