@@ -51,7 +51,7 @@ const mountWall = async (hasRoute: boolean) => {
   })
   await router.push('/')
   const w = mount(CryptoJunksWall, {
-    props: { address: '0x1111111111111111111111111111111111111111' },
+    props: { address: '0x1111111111111111111111111111111111111111', total: 2 },
     global: { plugins: [router] },
   })
   await flushPromises()

@@ -23,10 +23,12 @@ import { ref } from 'vue'
  *   3. WJ / native / jti 三项余额要上报父级（父级靠它们决定「新手加油」按钮）。
  */
 
+import type { Ref } from 'vue'
+
 const refs = vi.hoisted(() => ({
-  balances: null as unknown,
-  isLoading: null as unknown,
-  error: null as unknown,
+  balances: null as unknown as Ref<{ asset: Record<string, unknown>; value: bigint | null }[]>,
+  isLoading: null as unknown as Ref<boolean>,
+  error: null as unknown as Ref<string | null>,
 }))
 
 const assetsState = vi.hoisted(() => ({
@@ -47,7 +49,7 @@ vi.mock('../src/composables/useCoreAssets', () => ({
     error: refs.error,
     load: assetsState.load,
     getBalance: (key: string) => {
-      const list = (refs.balances as { value: { asset: { key: string }; value: bigint | null }[] }).value
+      const list = refs.balances.value
       const hit = list.find(b => b.asset.key === key)
       return hit ? hit.value : null
     },
@@ -142,8 +144,8 @@ describe('CoreAssetsPanel — 余额要上报父级（新手加油按钮的判�
     expect(wj).toBeTruthy()
     expect(all).toBeTruthy()
     // ⚠️ null 若被 `?? 0n` 兜底，父级会把「RPC 抖动」当成「余额为 0」并弹出加油按钮
-    expect((all![0][0] as { native: bigint | null }).jti).toBe(0n)
-    expect((all![0][0] as { native?: bigint | null }).native).toBe(0n)
+    expect((all![0][0] as { native: bigint | null; jti: bigint | null }).jti).toBe(0n)
+    expect((all![0][0] as { native: bigint | null; jti: bigint | null }).native).toBe(0n)
     expect(wj![0][0]).toBeNull()
   })
 })
