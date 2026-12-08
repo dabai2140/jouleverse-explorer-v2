@@ -1,6 +1,9 @@
+import { existsSync } from 'node:fs'
+
 import { describe, expect, it } from 'vitest'
 
 import {
+  DOC_SPECS,
   GATES,
   judgeStep,
   parseBranchArgs,
@@ -171,6 +174,45 @@ describe('toGateResult — 接线（2026-12-08 真实踩到的漏抄）', () => 
     const def = GATES.fast.find((g) => g.id === 'surface')
     const r = judgeStep({ mergeStatus: 'OK', gates: [toGateResult(def, false, 'jti 地址被改')] })
     expect(r.verdict).toBe('needs-ack')
+  })
+})
+
+describe('vitest 必须拆成「代码」与「读 docs」两档（2026-12-08 假警报 9 次）', () => {
+  it('vitest 排除掉全部 DOC_SPECS', () => {
+    for (const key of ['fast', 'full']) {
+      const vitest = GATES[key].find((g) => g.id === 'vitest')
+      if (!vitest) continue
+      const excludes = vitest.cmd.flatMap((a, i, arr) => (arr[i - 1] === '--exclude' ? [a] : []))
+      for (const spec of DOC_SPECS) {
+        expect(excludes, `${key}.vitest 应排除 ${spec}`).toContain(spec)
+      }
+    }
+  })
+
+  it('★ vitest 必须显式写回 node_modules / dist 排除项', () => {
+    // --exclude 会**替换** vitest 默认排除表。漏写这两条会去扫依赖目录，
+    // 表现为极慢或直接报错——而且是在 --full 档才暴露，最容易在提交前看不出来。
+    const vitest = GATES.full.find((g) => g.id === 'vitest')!
+    expect(vitest.cmd).toContain('**/node_modules/**')
+    expect(vitest.cmd).toContain('**/dist/**')
+  })
+
+  it('vitestDocs 只跑 DOC_SPECS，且标为 docSensitive', () => {
+    const g = GATES.full.find((x) => x.id === 'vitestDocs')!
+    expect(g.docSensitive).toBe(true)
+    for (const spec of DOC_SPECS) expect(g.cmd).toContain(spec)
+  })
+
+  it('DOC_SPECS 全部是真实存在的 spec 文件', () => {
+    // 写错路径 = 那个门禁静默什么都不跑 = 又一处假绿
+    for (const spec of DOC_SPECS) expect(existsSync(spec), spec).toBe(true)
+  })
+
+  it('端到端：文档冲突一级上 vitestDocs 红 → doc-artifact；vitest 红 → broken', () => {
+    const doc = GATES.full.find((g) => g.id === 'vitestDocs')!
+    const code = GATES.full.find((g) => g.id === 'vitest')!
+    expect(judgeStep({ mergeStatus: 'DOCS_RESOLVED', gates: [toGateResult(doc, false, '')] }).verdict).toBe('doc-artifact')
+    expect(judgeStep({ mergeStatus: 'DOCS_RESOLVED', gates: [toGateResult(code, false, '')] }).verdict).toBe('broken')
   })
 })
 

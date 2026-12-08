@@ -79,6 +79,29 @@ const BASE = 'explorer-v2'
  * docSensitive 的含义：这条门禁读的是 docs/ 里的清单文件，而阶梯在中途会把文档增量
  * 按主线版本丢弃（见文件头）。所以它的失败在 DOCS_RESOLVED 那一级不构成「代码坏了」的证据。
  */
+/**
+ * 会读 docs/ 清单做断言的 spec。
+ *
+ * 为什么必须单独拆出来（2026-12-08 实测踩到）：
+ *   `--full` 档首轮跑出「9 级真断」，全是 vitest 红。查下去，红的是
+ *   `feature-roadmap.spec.ts` / `roadmap-check.spec.ts` / `roadmap-status.spec.ts`
+ *   / `test-baseline-gate.spec.ts` —— 它们 readFileSync 路线图，断言「视图全登记」。
+ *   而阶梯在文档冲突时按主线版本丢弃增量，于是路线图暂时缺行 → 这些 spec 必红。
+ *
+ *   **这是 doc-artifact，不是代码坏了。** 但 vitest 是整包跑的，一个红点混在
+ *   642 条绿里，脚本无法分辨「哪条为什么红」，只能整包判红 —— 于是假警报 9 次。
+ *
+ *   拆成两个门禁后语义就干净了：
+ *     vitest     = 排除这四个 spec（纯代码）→ 红就是真断
+ *     vitestDocs = 只跑这四个 spec          → docSensitive，中途态红只算失真
+ */
+export const DOC_SPECS = [
+  'tests/feature-roadmap.spec.ts',
+  'tests/roadmap-check.spec.ts',
+  'tests/roadmap-status.spec.ts',
+  'tests/test-baseline-gate.spec.ts',
+]
+
 export const GATES = {
   fast: [
     { id: 'roadmap', cmd: ['node', 'scripts/check-feature-roadmap.ts'], docSensitive: true },
@@ -90,7 +113,18 @@ export const GATES = {
     { id: 'parity', cmd: ['node', 'scripts/v1-parity-check.mjs'], docSensitive: true, needs: 'scripts/v1-parity-check.mjs' },
     { id: 'surface', cmd: ['node', 'scripts/v2-surface-check.mjs'], docSensitive: false, ackSensitive: true, needs: 'scripts/v2-surface-check.mjs' },
     { id: 'build', cmd: ['npm', 'run', 'build'], docSensitive: false },
-    { id: 'vitest', cmd: ['npx', 'vitest', 'run', '--reporter=dot'], docSensitive: false },
+    {
+      // --exclude 会**替换** vitest 的默认排除表，所以 node_modules/dist 必须显式写回，
+      // 否则会去扫依赖目录（表现为极慢或直接报错）。
+      id: 'vitest',
+      cmd: [
+        'npx', 'vitest', 'run', '--reporter=dot',
+        '--exclude', '**/node_modules/**', '--exclude', '**/dist/**',
+        ...DOC_SPECS.flatMap((f) => ['--exclude', f]),
+      ],
+      docSensitive: false,
+    },
+    { id: 'vitestDocs', cmd: ['npx', 'vitest', 'run', '--reporter=dot', ...DOC_SPECS], docSensitive: true },
   ],
 }
 
