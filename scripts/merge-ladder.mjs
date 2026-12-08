@@ -188,7 +188,7 @@ function runGate(gate, cwd) {
   // 这种情况必须记 skipped —— 把它当 failed 会让「第一条 PR」就报红，
   // 整条阶梯的结论被一个「工具还没生出来」的假象带偏。
   if (gate.needs && !existsSync(join(cwd, gate.needs))) {
-    return { id: gate.id, ok: true, skipped: true, docSensitive: gate.docSensitive, tail: `跳过：${gate.needs} 不在该级基线里` }
+    return { ...toGateResult(gate, true, `跳过：${gate.needs} 不在该级基线里`), skipped: true }
   }
   const r = spawnSync(gate.cmd[0], gate.cmd.slice(1), {
     cwd,
@@ -196,7 +196,27 @@ function runGate(gate, cwd) {
     timeout: 15 * 60 * 1000,
   })
   const out = `${r.stdout ?? ''}${r.stderr ?? ''}`
-  return { id: gate.id, ok: r.status === 0, docSensitive: gate.docSensitive, tail: out.trim().split('\n').slice(-4).join('\n') }
+  return toGateResult(gate, r.status === 0, out)
+}
+
+/**
+ * 纯函数：把「门禁定义 + 执行结果」合成一条记录。
+ *
+ * 为什么单独抽出来（2026-12-08 踩到的）：第一版 runGate 手写了返回对象，
+ * 只抄了 docSensitive，**漏了 ackSensitive** —— 于是 needs-ack 分支永远进不去，
+ * 14 级里 2 级照旧报「真断」。而单测是直接传 gate 对象给 judgeStep 的，全绿。
+ * 「单测绿、接线断」正是 12-07 记下的那类问题，这次换了个位置又出现。
+ * 现在这条路径有了可单测的缝：测试断言 flag 必须活着穿过 runGate。
+ */
+export function toGateResult(gate, ok, out) {
+  const base = {
+    id: gate.id,
+    ok,
+    docSensitive: Boolean(gate.docSensitive),
+    ackSensitive: Boolean(gate.ackSensitive),
+    tail: String(out ?? '').trim().split('\n').slice(-4).join('\n'),
+  }
+  return base
 }
 
 async function main() {

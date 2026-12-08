@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  GATES,
   judgeStep,
   parseBranchArgs,
   prNumberOf,
   summarizeLadder,
+  toGateResult,
 } from '../scripts/merge-ladder.mjs'
 
 /**
@@ -129,6 +131,46 @@ describe('judgeStep — 待人工确认（needs-ack）', () => {
     expect(s.broken).toBe(0)
     expect(s.needsAck).toBe(1)
     expect(s.firstNeedsAck).toBe('a')
+  })
+})
+
+describe('toGateResult — 接线（2026-12-08 真实踩到的漏抄）', () => {
+  /**
+   * 这一组守的是「flag 必须活着从 GATES 定义走到 judgeStep」。
+   * 第一版 runGate 手写返回对象，只抄了 docSensitive、漏了 ackSensitive，
+   * 于是 needs-ack 分支永远进不去，14 级里 2 级照旧报「真断」。
+   * 而当时单测全绿——因为测试直接构造 gate 对象传给 judgeStep，绕过了 runGate。
+   * 结论：判断函数测得再细，接线错了照样静默出错。
+   */
+  it('ackSensitive 穿过 runGate 保留', () => {
+    const def = { id: 'surface', ackSensitive: true, docSensitive: false }
+    expect(toGateResult(def, false, 'x').ackSensitive).toBe(true)
+  })
+
+  it('docSensitive 穿过 runGate 保留', () => {
+    expect(toGateResult({ id: 'roadmap', docSensitive: true }, false, 'x').docSensitive).toBe(true)
+  })
+
+  it('未声明的 flag 归为 false，不产生 undefined 参与判断', () => {
+    const r = toGateResult({ id: 'build' }, true, '')
+    expect(r.docSensitive).toBe(false)
+    expect(r.ackSensitive).toBe(false)
+  })
+
+  it('GATES 里 surface 确实带 ackSensitive、roadmap/parity 确实带 docSensitive', () => {
+    // 直接断言配置本身，防止有人「优化」掉那个 flag
+    for (const key of ['fast', 'full']) {
+      const byId = Object.fromEntries(GATES[key].map((g) => [g.id, g]))
+      expect(byId.surface.ackSensitive, `${key}.surface`).toBe(true)
+      expect(byId.roadmap.docSensitive, `${key}.roadmap`).toBe(true)
+      expect(byId.parity.docSensitive, `${key}.parity`).toBe(true)
+    }
+  })
+
+  it('端到端：surface 红经 toGateResult 后判为 needs-ack（不是 broken）', () => {
+    const def = GATES.fast.find((g) => g.id === 'surface')
+    const r = judgeStep({ mergeStatus: 'OK', gates: [toGateResult(def, false, 'jti 地址被改')] })
+    expect(r.verdict).toBe('needs-ack')
   })
 })
 
