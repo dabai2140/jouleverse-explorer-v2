@@ -80,7 +80,18 @@ node scripts/merge-ladder.mjs --json                   # 机器可读
 （它们随 PR 一起进来）。第一版把它们当 failed，结果第 1 级就红，
 整条阶梯被「工具还没生出来」这个假象带偏。现在用 `needs:` 声明，缺了就跳过并如实打印。
 
-**5. worktree 要软链 `node_modules`**
+**5. vitest 必须拆成「纯代码」与「读 docs」两档**
+`feature-roadmap.spec.ts` / `roadmap-check.spec.ts` / `roadmap-status.spec.ts` /
+`test-baseline-gate.spec.ts` 这 4 个 spec 会 `readFileSync` 路线图并断言「视图全登记」。
+阶梯丢弃文档增量后它们必红。而 vitest 整包跑时，脚本只能整包判红——
+首轮 `--full` 因此报了 **9 级假警报**，看起来像「9 个 PR 都真断」，
+实际在 /tmp 手工复核 #102 那级：排除这 4 个 spec 后 590 条全绿、0 失败。
+
+所以拆成 `vitest`（排除这 4 个）与 `vitestDocs`（只跑这 4 个，docSensitive）。
+⚠️ `--exclude` 会**替换** vitest 的默认排除表，`node_modules` / `dist` 必须显式写回，
+否则会去扫依赖目录。这条有单独的测试守着，因为它只在 `--full` 档暴露。
+
+**6. worktree 要软链 `node_modules`**
 新 worktree 没有依赖，`npm run build` / `npx vitest` 直接 `Cannot find module`。
 不链的话 fast 档看不出问题，`--full` 档每级都假红——最容易自欺的一种失败。
 
