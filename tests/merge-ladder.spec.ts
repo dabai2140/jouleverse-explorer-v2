@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 
 import { describe, expect, it } from 'vitest'
 
+import type { LadderStep, StepVerdict } from '../scripts/merge-ladder.mjs'
 import {
   DOC_SPECS,
   GATES,
@@ -18,7 +19,10 @@ import {
  * 「12 个都绿」和「1 个真断」的区别，决定了下一个人要不要花一天去查。
  */
 
-const gate = (id, ok, docSensitive = false) => ({ id, ok, docSensitive })
+// 走 toGateResult 构造，而不是手写对象字面量：
+// 手写会漏字段（TS2739），而且 12-08 那次「漏抄 ackSensitive」正是手写返回对象造成的。
+const gate = (id: string, ok: boolean, docSensitive = false) =>
+  toGateResult({ id, docSensitive }, ok, '')
 
 describe('parseBranchArgs', () => {
   it('取出 --branches 后的分支名', () => {
@@ -88,7 +92,7 @@ describe('judgeStep — 真断点', () => {
   it('★ 真断优先于待确认：build 红 + surface 待确认 → broken，不能被稀释成 needs-ack', () => {
     const r = judgeStep({
       mergeStatus: 'OK',
-      gates: [gate('build', false), { id: 'surface', ok: false, docSensitive: false, ackSensitive: true }],
+      gates: [gate('build', false), toGateResult({ id: 'surface', ackSensitive: true }, false, '')],
     })
     expect(r.verdict).toBe('broken')
     expect(r.reasons).toEqual(['build'])
@@ -121,7 +125,7 @@ describe('judgeStep — 待人工确认（needs-ack）', () => {
     // 脚本无法分辨「回退」与「有意修改」，所以只能说「需要人看一眼」。
     const r = judgeStep({
       mergeStatus: 'DOCS_RESOLVED',
-      gates: [{ id: 'surface', ok: false, docSensitive: false, ackSensitive: true }],
+      gates: [toGateResult({ id: 'surface', ackSensitive: true }, false, '')],
     })
     expect(r.verdict).toBe('needs-ack')
     expect(r.reasons).toEqual(['surface'])
@@ -129,7 +133,7 @@ describe('judgeStep — 待人工确认（needs-ack）', () => {
 
   it('needs-ack 不进 broken 计数（否则阶梯结论会被待确认项污染）', () => {
     const s = summarizeLadder([
-      { label: 'a', mergeStatus: 'OK', gates: [], judgement: judgeStep({ mergeStatus: 'OK', gates: [{ id: 'surface', ok: false, docSensitive: false, ackSensitive: true }] }) },
+      { label: 'a', mergeStatus: 'OK', gates: [], judgement: judgeStep({ mergeStatus: 'OK', gates: [toGateResult({ id: 'surface', ackSensitive: true }, false, '')] }) },
     ])
     expect(s.broken).toBe(0)
     expect(s.needsAck).toBe(1)
@@ -162,8 +166,8 @@ describe('toGateResult — 接线（2026-12-08 真实踩到的漏抄）', () => 
 
   it('GATES 里 surface 确实带 ackSensitive、roadmap/parity 确实带 docSensitive', () => {
     // 直接断言配置本身，防止有人「优化」掉那个 flag
-    for (const key of ['fast', 'full']) {
-      const byId = Object.fromEntries(GATES[key].map((g) => [g.id, g]))
+    for (const key of ['fast', 'full'] as const) {
+      const byId = Object.fromEntries(GATES[key].map((g) => [g.id, g])) as Record<string, (typeof GATES)['fast'][number]>
       expect(byId.surface.ackSensitive, `${key}.surface`).toBe(true)
       expect(byId.roadmap.docSensitive, `${key}.roadmap`).toBe(true)
       expect(byId.parity.docSensitive, `${key}.parity`).toBe(true)
@@ -171,7 +175,7 @@ describe('toGateResult — 接线（2026-12-08 真实踩到的漏抄）', () => 
   })
 
   it('端到端：surface 红经 toGateResult 后判为 needs-ack（不是 broken）', () => {
-    const def = GATES.fast.find((g) => g.id === 'surface')
+    const def = GATES.fast.find((g) => g.id === 'surface')!
     const r = judgeStep({ mergeStatus: 'OK', gates: [toGateResult(def, false, 'jti 地址被改')] })
     expect(r.verdict).toBe('needs-ack')
   })
@@ -179,10 +183,11 @@ describe('toGateResult — 接线（2026-12-08 真实踩到的漏抄）', () => 
 
 describe('vitest 必须拆成「代码」与「读 docs」两档（2026-12-08 假警报 9 次）', () => {
   it('vitest 排除掉全部 DOC_SPECS', () => {
-    for (const key of ['fast', 'full']) {
+    for (const key of ['fast', 'full'] as const) {
       const vitest = GATES[key].find((g) => g.id === 'vitest')
       if (!vitest) continue
-      const excludes = vitest.cmd.flatMap((a, i, arr) => (arr[i - 1] === '--exclude' ? [a] : []))
+      const cmd = vitest.cmd ?? []
+      const excludes = cmd.flatMap((a, i, arr) => (arr[i - 1] === '--exclude' ? [a] : []))
       for (const spec of DOC_SPECS) {
         expect(excludes, `${key}.vitest 应排除 ${spec}`).toContain(spec)
       }
@@ -222,14 +227,19 @@ describe('judgeStep — 跳过的门禁', () => {
     // 若把「工具不存在」当失败，第 1 级就会假红，整条阶梯结论作废。
     const r = judgeStep({
       mergeStatus: 'OK',
-      gates: [{ id: 'parity', ok: true, skipped: true, docSensitive: true }, gate('roadmap', true, true)],
+      gates: [{ ...toGateResult({ id: 'parity', docSensitive: true }, true, ''), skipped: true }, gate('roadmap', true, true)],
     })
     expect(r.verdict).toBe('green')
   })
 })
 
 describe('summarizeLadder', () => {
-  const step = (verdict, label) => ({ label, mergeStatus: 'OK', gates: [], judgement: { verdict, reasons: [] } })
+  const step = (verdict: StepVerdict, label: string): LadderStep => ({
+    label,
+    mergeStatus: 'OK',
+    gates: [],
+    judgement: { verdict, reasons: [] },
+  })
 
   it('分别计数四种结论', () => {
     const s = summarizeLadder([
