@@ -33,10 +33,17 @@
  *     结果里会标 docSensitive，报告里必须分开读。这是刻意选择：
  *     与其为了文档冲突每个 PR 都手工三方合并（一小时只能做一次），
  *     不如让代码门禁做真信号、文档留到收尾一次性重算（playbook 已如此规定）。
+ *
+ * needs-ack（2026-12-08 加）：
+ *   surface 门禁会因「高风险变更待确认」而红（地址/标题被改），
+ *   它**无法**区分「回退」和「有意修改」。实测 #110 就是后者
+ *   （#101 把核心资产 jti 从 v1 地址改到 v2 地址，12-07 已链上核实）。
+ *   把这种情况叫「真断点」是假信号——所以就直说「需要人看一眼 tail」，
+ *   不假装脚本能替人做这个判断。这与本项目一贯的判据：宁报待确认，不报假绿。
  */
 
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -75,13 +82,13 @@ const BASE = 'explorer-v2'
 export const GATES = {
   fast: [
     { id: 'roadmap', cmd: ['node', 'scripts/check-feature-roadmap.ts'], docSensitive: true },
-    { id: 'parity', cmd: ['node', 'scripts/v1-parity-check.mjs'], docSensitive: true },
-    { id: 'surface', cmd: ['node', 'scripts/v2-surface-check.mjs'], docSensitive: false },
+    { id: 'parity', cmd: ['node', 'scripts/v1-parity-check.mjs'], docSensitive: true, needs: 'scripts/v1-parity-check.mjs' },
+    { id: 'surface', cmd: ['node', 'scripts/v2-surface-check.mjs'], docSensitive: false, ackSensitive: true, needs: 'scripts/v2-surface-check.mjs' },
   ],
   full: [
     { id: 'roadmap', cmd: ['node', 'scripts/check-feature-roadmap.ts'], docSensitive: true },
-    { id: 'parity', cmd: ['node', 'scripts/v1-parity-check.mjs'], docSensitive: true },
-    { id: 'surface', cmd: ['node', 'scripts/v2-surface-check.mjs'], docSensitive: false },
+    { id: 'parity', cmd: ['node', 'scripts/v1-parity-check.mjs'], docSensitive: true, needs: 'scripts/v1-parity-check.mjs' },
+    { id: 'surface', cmd: ['node', 'scripts/v2-surface-check.mjs'], docSensitive: false, ackSensitive: true, needs: 'scripts/v2-surface-check.mjs' },
     { id: 'build', cmd: ['npm', 'run', 'build'], docSensitive: false },
     { id: 'vitest', cmd: ['npx', 'vitest', 'run', '--reporter=dot'], docSensitive: false },
   ],
@@ -119,13 +126,17 @@ export function judgeStep({ mergeStatus, gates }) {
     return { verdict: 'blocked', reasons: [mergeStatus] }
   }
   const reasons = []
+  const acks = []
   let docArtifacts = 0
   for (const g of gates) {
     if (g.ok) continue
     if (g.docSensitive && mergeStatus === 'DOCS_RESOLVED') docArtifacts++
+    else if (g.ackSensitive) acks.push(g.id)
     else reasons.push(g.id)
   }
+  // broken 优先：真回退不能被「待确认」稀释掉。
   if (reasons.length > 0) return { verdict: 'broken', reasons }
+  if (acks.length > 0) return { verdict: 'needs-ack', reasons: acks }
   if (docArtifacts > 0) return { verdict: 'doc-artifact', reasons: [`${docArtifacts} 条文档门禁`] }
   return { verdict: 'green', reasons: [] }
 }
@@ -137,14 +148,16 @@ export function summarizeLadder(steps) {
     total: steps.length,
     green: steps.filter((s) => s.judgement.verdict === 'green').length,
     docArtifact: steps.filter((s) => s.judgement.verdict === 'doc-artifact').length,
+    needsAck: steps.filter((s) => s.judgement.verdict === 'needs-ack').length,
     broken: steps.filter((s) => s.judgement.verdict === 'broken').length,
     blocked: steps.filter((s) => s.judgement.verdict === 'blocked').length,
     firstBroken: first('broken')?.label ?? null,
+    firstNeedsAck: first('needs-ack')?.label ?? null,
     firstBlocked: first('blocked')?.label ?? null,
   }
 }
 
-const MARK = { green: '✅', 'doc-artifact': '📄', broken: '❌', blocked: '⛔' }
+const MARK = { green: '✅', 'doc-artifact': '📄', 'needs-ack': '👀', broken: '❌', blocked: '⛔' }
 
 function git(args, cwd) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
@@ -170,6 +183,13 @@ async function listOpenPrBranches() {
 }
 
 function runGate(gate, cwd) {
+  // 门禁脚本本身可能还不存在于基线里（2026-12-08 实测：explorer-v2 上既没有
+  // v1-parity-check.mjs 也没有 v2-surface-check.mjs，它们随 PR 一起进来）。
+  // 这种情况必须记 skipped —— 把它当 failed 会让「第一条 PR」就报红，
+  // 整条阶梯的结论被一个「工具还没生出来」的假象带偏。
+  if (gate.needs && !existsSync(join(cwd, gate.needs))) {
+    return { id: gate.id, ok: true, skipped: true, docSensitive: gate.docSensitive, tail: `跳过：${gate.needs} 不在该级基线里` }
+  }
   const r = spawnSync(gate.cmd[0], gate.cmd.slice(1), {
     cwd,
     encoding: 'utf8',
@@ -208,6 +228,20 @@ async function main() {
 
   try {
     git(['worktree', 'add', '--detach', wt, BASE], process.cwd())
+
+    // ⚠️ 新 worktree 里没有 node_modules，`npm run build` / `npx vitest` 会直接
+    // 「Cannot find module」。软链主仓库的依赖即可——阶梯只读源码跑门禁，不装包。
+    // 不链的话 fast 档看不出问题，--full 档每级都假红，是最容易自欺的一种失败。
+    const mainModules = join(process.cwd(), 'node_modules')
+    if (existsSync(mainModules)) {
+      try {
+        symlinkSync(mainModules, join(wt, 'node_modules'), 'dir')
+      } catch (e) {
+        console.error(`⚠️ 无法软链 node_modules：${e.message}（--full 档的 build/vitest 会假红）`)
+      }
+    } else {
+      console.error('⚠️ 主仓库没有 node_modules，先 npm ci（否则 build/vitest 门禁不可用）')
+    }
 
     for (const it of items) {
       const ref = `origin/${it.branch}`
@@ -268,13 +302,18 @@ async function main() {
     const s = steps[i]
     console.log(`${MARK[s.judgement.verdict] ?? '?'} 第 ${i + 1} 级  ${s.label}  [${s.mergeStatus}]`)
     for (const c of s.conflicts) console.log(`      ↳ 冲突 ${c}`)
-    for (const g of s.gates) if (!g.ok) console.log(`      ↳ 门禁红：${g.id}${g.docSensitive ? '（读 docs，中途态可失真）' : ''}`)
+    for (const g of s.gates) {
+      if (g.skipped) console.log(`      ↳ 跳过 ${g.id}：${g.tail}`)
+      else if (!g.ok) console.log(`      ↳ 门禁红：${g.id}${g.docSensitive ? '（读 docs，中途态可失真）' : ''}`)
+    }
     if (s.judgement.verdict === 'broken') console.log(`      ↳ 真断点：${s.judgement.reasons.join(', ')}`)
+    if (s.judgement.verdict === 'needs-ack') console.log(`      ↳ 待人工确认：${s.judgement.reasons.join(', ')}（读 tail 判断是回退还是有意变更）`)
   }
   console.log(
-    `\n合计 ${summary.total} 级：${summary.green} 绿 / ${summary.docArtifact} 仅文档失真 / ${summary.broken} 真断 / ${summary.blocked} 卡住`,
+    `\n合计 ${summary.total} 级：${summary.green} 绿 / ${summary.docArtifact} 仅文档失真 / ${summary.needsAck} 待确认 / ${summary.broken} 真断 / ${summary.blocked} 卡住`,
   )
   if (summary.firstBroken) console.log(`⚠️ 首个真断点：${summary.firstBroken}`)
+  if (summary.firstNeedsAck) console.log(`👀 首个待确认：${summary.firstNeedsAck}`)
   if (summary.firstBlocked) console.log(`⛔ 首个合不进去的：${summary.firstBlocked}`)
   process.exitCode = summary.broken > 0 || summary.blocked > 0 ? 2 : 0
 }

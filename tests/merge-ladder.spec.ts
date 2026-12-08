@@ -75,9 +75,18 @@ describe('judgeStep — 真断点', () => {
     expect(r.verdict).toBe('broken')
   })
 
-  it('surface 红（结构回退，非 docs 门禁）在 DOCS_RESOLVED 级上仍是真断', () => {
-    const r = judgeStep({ mergeStatus: 'DOCS_RESOLVED', gates: [gate('surface', false, false)] })
+  it('非 docs、非 ack 的门禁红 → 真断', () => {
+    const r = judgeStep({ mergeStatus: 'DOCS_RESOLVED', gates: [gate('build', false, false)] })
     expect(r.verdict).toBe('broken')
+  })
+
+  it('★ 真断优先于待确认：build 红 + surface 待确认 → broken，不能被稀释成 needs-ack', () => {
+    const r = judgeStep({
+      mergeStatus: 'OK',
+      gates: [gate('build', false), { id: 'surface', ok: false, docSensitive: false, ackSensitive: true }],
+    })
+    expect(r.verdict).toBe('broken')
+    expect(r.reasons).toEqual(['build'])
   })
 })
 
@@ -97,6 +106,41 @@ describe('judgeStep — 文档失真（不是代码坏了）', () => {
     })
     expect(r.verdict).toBe('broken')
     expect(r.reasons).toEqual(['build'])
+  })
+})
+
+describe('judgeStep — 待人工确认（needs-ack）', () => {
+  it('surface 因「高风险变更待确认」红 → needs-ack，不冒充真断', () => {
+    // 2026-12-08 实测：#110 那级 surface 报「jti 地址被改」，
+    // 实为 #101 有意把核心资产 jti 从 v1 地址改到 v2 地址（12-07 已链上核实）。
+    // 脚本无法分辨「回退」与「有意修改」，所以只能说「需要人看一眼」。
+    const r = judgeStep({
+      mergeStatus: 'DOCS_RESOLVED',
+      gates: [{ id: 'surface', ok: false, docSensitive: false, ackSensitive: true }],
+    })
+    expect(r.verdict).toBe('needs-ack')
+    expect(r.reasons).toEqual(['surface'])
+  })
+
+  it('needs-ack 不进 broken 计数（否则阶梯结论会被待确认项污染）', () => {
+    const s = summarizeLadder([
+      { label: 'a', mergeStatus: 'OK', gates: [], judgement: judgeStep({ mergeStatus: 'OK', gates: [{ id: 'surface', ok: false, docSensitive: false, ackSensitive: true }] }) },
+    ])
+    expect(s.broken).toBe(0)
+    expect(s.needsAck).toBe(1)
+    expect(s.firstNeedsAck).toBe('a')
+  })
+})
+
+describe('judgeStep — 跳过的门禁', () => {
+  it('skipped 的门禁记为 ok:true，不拖累判定', () => {
+    // 2026-12-08 实测：explorer-v2 上 parity/surface 脚本还不存在，
+    // 若把「工具不存在」当失败，第 1 级就会假红，整条阶梯结论作废。
+    const r = judgeStep({
+      mergeStatus: 'OK',
+      gates: [{ id: 'parity', ok: true, skipped: true, docSensitive: true }, gate('roadmap', true, true)],
+    })
+    expect(r.verdict).toBe('green')
   })
 })
 
