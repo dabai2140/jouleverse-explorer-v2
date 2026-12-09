@@ -183,7 +183,7 @@
 
 | 批次 | 内容 | 预估 | 状态 |
 |---|---|---|---|
-| **P5-1 浏览基础对等** | ~~首页 Free/Reserved Energy 四宫格~~（⛔ 撤销，见下）、一键添加主网（EIP-3085）、全局搜索补全（五类输入 + 帮助弹层）、区块详情（确认数 + extraData + 交易输入数据）、交易详情（区块哈希 + **ABI 解码切换** + 地址标签 + gasPrice 双单位） | 1.5–2 天 | 🟡 进行中 |
+| **P5-1 浏览基础对等** | ~~首页 Free/Reserved Energy 四宫格~~（⛔ 撤销，见下）、一键添加主网（EIP-3085）、全局搜索补全（五类输入 + 帮助弹层）、区块详情（确认数 + extraData + 交易输入数据）、交易详情（区块哈希 + **ABI 解码切换** + 地址标签 + gasPrice 双单位） | 1.5–2 天 | ✅ 完成（#96 合入；12-09 复核补记地址页标签） |
 | **P5-2 地址页对等** | 资产面板补 Planet / FlyingJ / JNSDAO V（含 npub）/ CryptoJunks 墙；「新手加油 0.005 J」；WJ 发送与 JNS 转移支持 `.j` 解析 | 1.5–2 天 | ⏳ 待开工 |
 | **P5-3 JNS 对等** | `/#/did/:name` DID 页；打赏 endorse（1/2/5/10 + 手动 ≤100 WJ）；owner-only mint 入口 | 1–1.5 天 | ⏳ 待开工 |
 | **P5-4 CryptoJunks** | 全量浏览页：supply 状态 / 分页（100 一页）/ 铭文墙 / 标注说明 / 静态统计表 | 1–1.5 天 | ⏳ 待开工 |
@@ -192,7 +192,7 @@
 | **P5-7 合约验证** | 地址页合约源码展示 + solc Web Worker 编译比对（版本/optimizer/evmVersion 取自部署清单），复现 v1 的 `exactMatch / partialMatch` | 2–3 天 | ⏳ 待开工 |
 | **P5-8 切换就绪** | 全量回归 + v1/v2 双跑逐页对照 + 切换方案（301/302 + 公告） | 1–2 天 | ⏳ 待开工 |
 
-**P5-1 已完成项（2026-11-20）**：
+**P5-1 已完成项（2026-11-20 合入；2026-12-09 复核后补记最后两项）**：
 
 - ✅ 全局搜索五类输入解析（`src/utils/search-resolve.ts`，PR #95）——并修了两个实际 bug：
   - 40 位全数字地址被 `/^\d+$/` 抢走当区块号（`1234567890…` 这类合法地址搜不到）；
@@ -204,8 +204,23 @@
 - ✅ 首页最新区块补 `size` 字段（卡片式布局不回退，三个短数值紧凑横排）
 - ✅ 区块详情：确认数 / extraData / 交易输入数据（PR #93）
 - ⛔ 首页能量合计**撤销**（PR #92 已关闭）——`used` ≠ 流通、`available` ≠ 锁中，v1 语义站不住
-- ⏳ 一键添加主网（EIP-3085）
-- ⏳ 交易详情：区块哈希行 / ABI 解码切换 / 地址标签 / 双单位
+- ✅ 一键添加主网（EIP-3085）——`src/utils/add-chain.ts` + `Home.vue` 常驻按钮
+  （`switchOrAddChain` / `outcomeMessage`，v1 `switchNetwork()` 对等）。随 #96 合入，
+  11-20 当天就已上线；本行原记「⏳」是**文档漏更**，不是功能缺失。
+- ✅ 交易详情：区块哈希行 / ABI 解码切换 / 地址标签 / 双单位——同属 #96：
+  区块哈希（`transaction.blockHash`，未确认时回退 `tx.blockHash`）、
+  ABI 解码切换（`utils/abi-decode.ts`，解不出就不给切换按钮）、
+  地址标签（`components/AddressWithLabel.vue`）、
+  gasPrice 与手续费 J/Gwei 双档（`toDualUnit`）。
+- ✅ 地址标签补到地址页转账记录（2026-12-09，本分支）——此前只有交易/区块两页接了
+  `AddressWithLabel`，`AddressDetail` 的发送者/接收者仍是裸地址，与 v1 三页都有 tag 不符。
+  新增 `tests/address-label-wiring.spec.ts` 守「工具存在 ≠ 视图在用」这类断链。
+
+> 📌 **2026-12-09 复核说明**：上面两项自 11-20 起就是已完成状态，但本文档记了 19 天「⏳」。
+> 原因是当时的验收口径看的是「util/组件存不存在」，而不是「视图有没有接线」——
+> 同一份清单里 `docs/v1-parity-checklist.md` §二 也把 EIP-3085 记成「❌ 无入口」，
+> 实际 `Home.vue:69` 的按钮一直都在。本次按代码逐项复核后改判，并记下这条口径教训：
+> **对等判据必须落在「用户能看到的那个视图」上，落在 util 上会系统性高估或低估。**
 
 **每批硬性门禁**：`npm run build` EXIT 0（非 `vue-tsc --noEmit`）/ `npm test` 全绿 / `check-feature-roadmap.ts` 通过 / 新增纯逻辑配 spec 且做反向验证 / 真实链验证记录进 PR / 有 UI 改动做双主题验证。
 

@@ -68,8 +68,8 @@
 | v1 路由 | v1 页面 / 控制器 | v2 对应 | 对等状态 |
 |---|---|---|---|
 | `/#/` | `main.html` / `mainController.js` | `/` `Home.vue` | 🟡 部分（见 §三 A） |
-| `/#/block/:blockId` | `blockInfos.html` | `/block/:number` `BlockDetail.vue` | 🟡 部分（仅支持高度，不支持哈希；缺确认数/extraData 文本） |
-| `/#/tx/:transactionId` | `transactionInfos.html` | `/tx/:hash` `TransactionDetail.vue` | 🟡 部分（缺 ABI 解码、地址标签、区块哈希跳转） |
+| `/#/block/:blockId` | `blockInfos.html` | `/block/:number` `BlockDetail.vue` | 🟡 部分（确认数 / extraData / 交易输入数据已齐；**仍仅支持高度**，区块哈希入参在 PR #99，未合入） |
+| `/#/tx/:transactionId` | `transactionInfos.html` | `/tx/:hash` `TransactionDetail.vue` | ✅ 对等（区块哈希行 / ABI 解码切换 / 地址标签 / J·Gwei 双单位均已齐，#96 合入） |
 | `/#/address/:addressId` | `addressInfo.html`（618 行） | `/address/:address` `AddressDetail.vue` | 🟡 部分（资产面板覆盖 7 类，v1 有 9 类，见 §三 C） |
 | `/#/did/:jnsId` | `addressInfo.html`（DID 视图复用） | ❌ **无路由** | ❌ 缺失 |
 | `/#/cryptojunks` | `junksInfo.html` | ❌ 无 | ❌ 缺失（原判「废弃」，现要求移植） |
@@ -108,8 +108,8 @@
 >
 > ✅ **仍然成立的对等缺口**：v1 的 `40 位 hex 地址`搜索（v2 会误入区块号分支）、无法识别时的**帮助弹层**（v1 列了 5 类示例，体验差距明显）。
 | 顶部「连接账户」+ 网络标识 | `showHideConnect()`，含 chainId 显示、JNS 头像、切网按钮 | 🟡 `App.vue` 有连接按钮与地址，无网络标识/切网入口 |
-| 一键添加 Jouleverse 主网（EIP-3085） | 首页底部按钮 `switchNetwork()`，`wallet_addEthereumChain` 带完整参数 | ❌ **无入口**（仅 `stores/wallet.ts` 连接失败时静默兜底） |
-| 地址标签（`address2tag`） | `deployments.js:getAddressTag()`，区块/交易/地址三页都用 | 🟡 仅 `BlockDetail.vue` 内置本地映射，`TransactionDetail` / `AddressDetail` 没有 |
+| 一键添加 Jouleverse 主网（EIP-3085） | 首页底部按钮 `switchNetwork()`，`wallet_addEthereumChain` 带完整参数 | ✅ `Home.vue:69` 常驻按钮 + `utils/add-chain.ts`（`switchOrAddChain`：已添加→切链，4902→添加，未注入→`no-provider`）。随 #96 合入；本行原记「❌ 无入口」为**文档漏更**（2026-12-09 复核改判） |
+| 地址标签（`address2tag`） | `deployments.js:getAddressTag()`，区块/交易/地址三页都用 | ✅ 三页齐（2026-12-09）：`BlockDetail` 本地映射、`TransactionDetail` 与 `AddressDetail` 用 `components/AddressWithLabel.vue`。地址页此前漏接，本分支补上并加接线门禁 |
 | 地址格式三态展示（JVA/B32/HEX） | 地址页顶部同屏展示 | ✅ `AddressDetail.vue` 已做且更好（可切换 + 可选中） |
 | JNS 反查（地址 → 域名） | `getAddressNS()` | ✅ `jvaddress` + `AddressDetail` 主域名展示 |
 | 合约源码展示 + 一致性验证 | `addressInfoController.js` + `contractVerificationService.js` + `scripts/workers/solcWorker.js`（Web Worker 编译 + 去元数据比对 + 相似度） | ❌ 无（`ContractDeployment.vue` 只做代码摘要比对，**不是**源码编译验证） |
@@ -120,12 +120,12 @@
 
 | 卡片 | 字段 | v2 `Home.vue` |
 |---|---|---|
-| 区块链实时状态 | 状态文案（🟢 数据正常 / 🔴 数据异常，判据：最新块龄 <60s）+ 最新区块号 | 🟡 有「网络在线/离线」（判据 <300s）+ 最新区块 |
-| 稳定运行时间 | `{{updays}}` 年/天 + since block 0 链接 | ✅ 有（`networkUptime`）。**呈现优于 v1**（见判据 6），只需补 block 0 链接 |
+| 区块链实时状态 | 状态文案（🟢 数据正常 / 🔴 数据异常，判据：最新块龄 <60s）+ 最新区块号 | 🟡 有「网络在线/离线」+ 最新区块，但判据仍是 **300s**（v1 是 60s）。PR #112 改 300→60，未合入 |
+| 稳定运行时间 | `{{updays}}` 年/天 + since block 0 链接 | ✅ 有（`networkUptime`），`since block 0` 链接已补（`Home.vue:25` → `/block/0`） |
 | Free Energy | `free` + `total`（M 单位，`released/used/available` 三分法） | ⛔ **不算缺口，不补**（见下方订正注） |
 | Reserved Energy | `reserved` + `reserved_core` + `reserved_eco` | ⛔ 同上 |
-| 最新区块表 | Block / Txn / Size / Timestamp 四列 | ✅ **呈现优于 v1**（卡片式 + WS 实时推送 + 新块高亮），只缺 size 字段 |
-| 一键添加主网 | `switchNetwork()` 按钮 | ❌ 无 |
+| 最新区块表 | Block / Txn / Size / Timestamp 四列 | ✅ **呈现优于 v1**（卡片式 + WS 实时推送 + 新块高亮），size 字段已补（2026-11-20） |
+| 一键添加主网 | `switchNetwork()` 按钮 | ✅ 有（`Home.vue` `add-network-btn`） |
 
 > ⛔ **2026-11-19 订正：本项不是缺口，已从工作面删除。**
 >
@@ -151,7 +151,12 @@ v2 缺：确认数、extraData、交易列表里的「输入数据」与「gas�
 
 字段：交易哈希、时间戳、区块高度、**区块哈希**、从/至（带标签）、传输能量、**每桶燃料能量值（gasPrice，J + Gwei 双单位）**、燃料消耗量（桶）、燃料消耗限制、**交易手续费（J + Gwei 双单位，已确认用 receipt.gasUsed 实算，未确认用 gas×gasPrice 预估）**、Nonce、**输入数据（ABI 解码 ←→ 原始数据切换）**、确认数。
 
-v2 缺：区块哈希行、ABI 解码切换、地址标签、双单位换算说明（v2 用 JvAmount 只给一档）。
+~~v2 缺：区块哈希行、ABI 解码切换、地址标签、双单位换算说明。~~
+> ✅ **2026-12-09 复核：以上四项均已实现**（#96，2026-11-20 合入）。
+> 区块哈希行在 `TransactionDetail.vue:26-35`；ABI 解码切换走 `utils/abi-decode.ts`
+> （解不出时不渲染切换按钮，与 v1 行为一致）；地址标签走 `components/AddressWithLabel.vue`；
+> 双单位由 `toDualUnit` 给出 J + Gwei 两档（gasPrice 保留小数、手续费 Gwei 档取整）。
+> 本文档这几行记了 19 天「缺」，原因同 §二·2.2：判据落在 util 上而非视图上。
 
 > ABI 解码在 v1 是**离线可验证**的纯函数（`abi-decoder.js` + 12 份 ABI），
 > 在 v2 应该抽成 `src/utils/abi-decode.ts` 并配 spec —— 这是 AGENTS.md 原则五「10ms 能测完的逻辑别埋在组件里」的典型例子。
@@ -376,6 +381,10 @@ v1 的路由表里只有 14 条，v2 现有 **22 个视图**。多出来的部�
 ---
 
 ## 七、2026-11-18 核实记录（查漏补缺）
+
+> ⚠️ **本节是历史快照，不是当前结论。** 表里「✅ 确实缺」几项（区块确认数/extraData、
+> 交易区块哈希/ABI 解码）**已于 2026-11-20 的 #96 全部补齐**，2026-12-09 已复核。
+> 保留原文是为了留住「当时是怎么核的」，改正文等于抹掉审计痕迹——请以 §一/§二 为准。
 
 教链当日指示：「这个清单你保存下来了吗？再逐一核实一下，查漏补缺。微尘此前 PR 过不少有关 jnsdao 的功能，有没有和你的清单重叠的地方？」
 
