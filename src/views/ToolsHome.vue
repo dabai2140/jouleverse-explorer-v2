@@ -96,24 +96,19 @@
         通用工具
       </h2>
       <div class="tools-grid">
-        <a
-          class="tool-card"
-          href="https://jscan.jnsdao.com/tools/contractx/index.html"
-          target="_blank"
-          rel="noopener"
-        >
+        <router-link to="/tools/custom" class="tool-card">
           <div class="tool-card-header">
             <h3 class="tool-card-title">
               <span class="tool-icon">🔗</span>
               自定义 ABI 交互
             </h3>
-            <span class="tool-status status-pending">V1 待迁移</span>
+            <span class="tool-status status-migrated">已迁移</span>
           </div>
-          <p class="tool-desc">粘贴任意合约 ABI + 地址即可交互，支持 calldata 生成（V1 版本）</p>
+          <p class="tool-desc">粘贴任意合约 ABI + 地址即可查询与生成 calldata，本地解析不上传</p>
           <div class="tool-card-footer">
-            <span class="tool-link">打开工具 ↗</span>
+            <span class="tool-link">打开 →</span>
           </div>
-        </a>
+        </router-link>
 
         <router-link to="/tools/merkle" class="tool-card">
           <div class="tool-card-header">
@@ -189,6 +184,34 @@
             <span class="tool-status status-migrated">已迁移</span>
           </div>
           <p class="tool-desc">JNSVote 治理投票专属界面：资格验证、投票列表、投票操作（P3-1）</p>
+          <div class="tool-card-footer">
+            <span class="tool-link">进入 →</span>
+          </div>
+        </router-link>
+
+        <router-link to="/redpacket" class="tool-card">
+          <div class="tool-card-header">
+            <h3 class="tool-card-title">
+              <span class="tool-icon">🧧</span>
+              链上红包
+            </h3>
+            <span class="tool-status status-migrated">已迁移</span>
+          </div>
+          <p class="tool-desc">创建红包（≤2000 WJ / ≤500 个）、抢红包（JTI 资格）、领取记录与过期取回</p>
+          <div class="tool-card-footer">
+            <span class="tool-link">进入 →</span>
+          </div>
+        </router-link>
+
+        <router-link to="/cryptojunks" class="tool-card">
+          <div class="tool-card-header">
+            <h3 class="tool-card-title">
+              <span class="tool-icon">👾</span>
+              CryptoJunks 铭文
+            </h3>
+            <span class="tool-status status-migrated">已迁移</span>
+          </div>
+          <p class="tool-desc">10000 枚 Junk 铭文全量浏览（P5-4）：金/灰标、稀有度、分页与统计</p>
           <div class="tool-card-footer">
             <span class="tool-link">进入 →</span>
           </div>
