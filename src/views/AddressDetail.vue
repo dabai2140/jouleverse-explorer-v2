@@ -155,11 +155,11 @@
               </div>
               <div class="meta-row">
                 <span class="muted">发送者</span>
-                <JvHashText :value="tx.from" type="address" :truncate="8" :linkable="false" />
+                <AddressWithLabel :address="tx.from" :truncate="8" />
               </div>
               <div class="meta-row">
                 <span class="muted">接收者</span>
-                <JvHashText v-if="tx.to" :value="tx.to" type="address" :truncate="8" :linkable="false" />
+                <AddressWithLabel v-if="tx.to" :address="tx.to" :truncate="8" />
                 <span v-else class="muted">合约创建</span>
               </div>
             </div>
@@ -185,6 +185,7 @@ import { formatAddress } from '../utils/format'
 import { WJ_ADDRESS } from '../contracts/wj'
 import { JNS_ADDRESS, jnsABI } from '../contracts/jns'
 import CoreAssetsPanel from '../components/CoreAssetsPanel.vue'
+import AddressWithLabel from '../components/AddressWithLabel.vue'
 import WJOperations from './WJOperations.vue'
 import CoreIdSection from './CoreIdSection.vue'
 import { publicClient } from '../config/client'
