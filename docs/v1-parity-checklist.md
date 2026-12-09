@@ -65,19 +65,30 @@
 
 ### 2.1 v1 路由与 v2 现状对照
 
+> 🔴 **本表是「人读注释版」，不是判据来源。机器判据在
+> [`docs/reference/v1-parity-manifest.json`](./reference/v1-parity-manifest.json)，
+> 由 `npm run check:parity` 强制校验，生成的同源表在
+> [`docs/reference/v1-parity-table.generated.md`](./reference/v1-parity-table.generated.md)。**
+>
+> 为什么分开：本表此前全靠手写维护，已经腐烂过四次（视图漏登 8 个 / 测试基线落后
+> 231、238、4 条 / 状态与路由互相矛盾 / 把 v1 死代码当功能）。手写表可以写下「为什么」，
+> 但它不能当「是否 100% 打勾」的判据——那必须由会失败的检查守住。
+> 下表往下若与 manifest 冲突，**以 manifest 为准**，并请顺手修正本表。
+> 切换判据只看：`npm run check:parity` 输出的「切换就绪」。
+
 | v1 路由 | v1 页面 / 控制器 | v2 对应 | 对等状态 |
 |---|---|---|---|
 | `/#/` | `main.html` / `mainController.js` | `/` `Home.vue` | 🟡 部分（见 §三 A） |
 | `/#/block/:blockId` | `blockInfos.html` | `/block/:number` `BlockDetail.vue` | 🟡 部分（仅支持高度，不支持哈希；缺确认数/extraData 文本） |
 | `/#/tx/:transactionId` | `transactionInfos.html` | `/tx/:hash` `TransactionDetail.vue` | 🟡 部分（缺 ABI 解码、地址标签、区块哈希跳转） |
 | `/#/address/:addressId` | `addressInfo.html`（618 行） | `/address/:address` `AddressDetail.vue` | 🟡 部分（资产面板覆盖 7 类，v1 有 9 类，见 §三 C） |
-| `/#/did/:jnsId` | `addressInfo.html`（DID 视图复用） | ❌ **无路由** | ❌ 缺失 |
-| `/#/cryptojunks` | `junksInfo.html` | ❌ 无 | ❌ 缺失（原判「废弃」，现要求移植） |
-| `/#/cryptojunks/page/:pageId` | 同上 | ❌ 无 | ❌ 缺失 |
-| `/#/cryptojunks/page/:pageId/id/:junkId` | 同上 | ❌ 无 | ❌ 缺失 |
-| `/#/redpacket`（创建） | `redpacketInfo.html` | ❌ 无（仅 toolbox 里有 redpacket 合约工具页） | ❌ 缺失（原判「废弃」，现要求移植） |
-| `/#/redpacket/:redpacketId`（抢） | 同上 | ❌ 无 | ❌ 缺失 |
-| `/#/jns/:jnsId` | `jnsInfo.html` | `/jns/:name` `JNSQuery.vue` | 🟡 部分（缺打赏/owner-only mint） |
+| `/#/did/:jnsId` | `addressInfo.html`（DID 视图复用） | `/did/:jnsId` `DidProfile.vue` | ✅ 已对齐（2026-11-24）|
+| `/#/cryptojunks` | `junksInfo.html` | `/cryptojunks` `CryptoJunks.vue` | ✅ 已对等（P5-4，#103；supply 状态 / 像素墙 / 金灰标 / 稀有度 / 统计表） |
+| `/#/cryptojunks/page/:pageId` | 同上 | `/cryptojunks/page/:pageId` `CryptoJunks.vue` | ✅ 已对等（P5-4，#103；每页 100） |
+| `/#/cryptojunks/page/:pageId/id/:junkId` | 同上 | `/cryptojunks/page/:pageId/id/:junkId` `CryptoJunks.vue` | ✅ 已对等（P5-4，#103） |
+| `/#/redpacket`（创建） | `redpacketInfo.html` | `/redpacket` `RedPacket.vue` | ✅ 已对等（P5-5，#105；≤2000 WJ / ≤500 个 / WJ 授权 / JTI 资格） |
+| `/#/redpacket/:redpacketId`（抢） | 同上 | `/redpacket/:packetId` `RedPacket.vue` | ✅ 已对等（P5-5，#105；幸运数字 / 每地址一次 / 过期取回） |
+| `/#/jns/:jnsId` | `jnsInfo.html` | `/jns/:name` `JNSQuery.vue` | ✅ 已对齐（2026-11-24 补打赏 + owner-only mint）|
 | `/#/jnsvote/` | `jnsVoteInfo.html` | `/jnsvote` `JNSVote.vue` | ✅ 对等并超出（v2 有详情页 + 治理端） |
 | `/#/core/checkin/` | `coreCheckInInfo.html` | `/core/checkin` `CoreCheckinStats.vue` | ✅ 对等 |
 | `/tools/index.html` | 工具集入口 | `/tools` `ToolsHome.vue` | 🟡 部分（`contractx` 仍外链 v1） |
@@ -107,8 +118,8 @@
 > 同类教训：读别人的代码判断「有什么功能」时，要看到**分支是否可达**，不能看到一行 `if` 就算功能存在。
 >
 > ✅ **仍然成立的对等缺口**：v1 的 `40 位 hex 地址`搜索（v2 会误入区块号分支）、无法识别时的**帮助弹层**（v1 列了 5 类示例，体验差距明显）。
-| 顶部「连接账户」+ 网络标识 | `showHideConnect()`，含 chainId 显示、JNS 头像、切网按钮 | 🟡 `App.vue` 有连接按钮与地址，无网络标识/切网入口 |
-| 一键添加 Jouleverse 主网（EIP-3085） | 首页底部按钮 `switchNetwork()`，`wallet_addEthereumChain` 带完整参数 | ❌ **无入口**（仅 `stores/wallet.ts` 连接失败时静默兜底） |
+| 顶部「连接账户」+ 网络标识 | `showHideConnect()`，含 chainId 显示、JNS 头像、切网按钮 | ✅ `App.vue` 补网络徽标（2026-12-06）：主网显示「Jouleverse」不可点；别的已知网络/未知链显示网络名或「链 N」且可点切链；无钱包显示「?」。含 `chainChanged` 联动（`utils/chain-label.ts`）。JNS 头像与切网按钮的视觉位置仍与 v1 不同，语义已对等 |
+| 一键添加 Jouleverse 主网（EIP-3085） | 首页底部按钮 `switchNetwork()`，`wallet_addEthereumChain` 带完整参数 | ✅ 首页按钮（PR #96）+ **手机钱包 -32603 分支**（2026-12-06，v1 源码里 `error.code === 4902 \|\| -32603`，注释「mm mobile has different error code」）；切换/添加后回读 `eth_chainId`，不在 3666 报 mismatch 而非假成功 |
 | 地址标签（`address2tag`） | `deployments.js:getAddressTag()`，区块/交易/地址三页都用 | 🟡 仅 `BlockDetail.vue` 内置本地映射，`TransactionDetail` / `AddressDetail` 没有 |
 | 地址格式三态展示（JVA/B32/HEX） | 地址页顶部同屏展示 | ✅ `AddressDetail.vue` 已做且更好（可切换 + 可选中） |
 | JNS 反查（地址 → 域名） | `getAddressNS()` | ✅ `jvaddress` + `AddressDetail` 主域名展示 |
@@ -120,7 +131,7 @@
 
 | 卡片 | 字段 | v2 `Home.vue` |
 |---|---|---|
-| 区块链实时状态 | 状态文案（🟢 数据正常 / 🔴 数据异常，判据：最新块龄 <60s）+ 最新区块号 | 🟡 有「网络在线/离线」（判据 <300s）+ 最新区块 |
+| 区块链实时状态 | 状态文案（🟢 数据正常 / 🔴 数据异常，判据：最新块龄 <60s）+ 最新区块号 | ✅ 有「网络在线/离线」+ 最新区块；判据 **2026-12-06 从 <300s 收回有推送 60s / 无推送 30s**（实测出块 15.00s，300s≈20 个块，等于指示灯失效）；另拆出 `unknown`（取块失败不再冒充「离线」），见 `utils/network-status.ts` |
 | 稳定运行时间 | `{{updays}}` 年/天 + since block 0 链接 | ✅ 有（`networkUptime`）。**呈现优于 v1**（见判据 6），只需补 block 0 链接 |
 | Free Energy | `free` + `total`（M 单位，`released/used/available` 三分法） | ⛔ **不算缺口，不补**（见下方订正注） |
 | Reserved Energy | `reserved` + `reserved_core` + `reserved_eco` | ⛔ 同上 |
@@ -177,10 +188,10 @@ v2 缺：区块哈希行、ABI 解码切换、地址标签、双单位换算说�
 | 功能 | v1 | v2 |
 |---|---|---|
 | 概要（合约地址 / NFT 编号 / 图案 / 持有者 / 绑定地址） | ✅ | ✅ |
-| DID 链接（绑定后 `/#/did/:name`） | ✅ | ❌ |
+| DID 链接（绑定后 `/#/did/:name`） | ✅ | ✅（2026-11-24）|
 | 绑定 / 解绑 | ✅ | ✅ |
 | **赠予（give）** | ✅ 支持 `.j` 目标解析，二次确认弹窗 | 🟡 有「转移域名」，但**只支持地址，不支持 `.j`** |
-| **打赏（endorse）** | ✅ 1/2/5/10 WJ 快选 + 手动（0<x≤100），转 WJ 到绑定地址 | ❌ 无 |
+| **打赏（endorse）** | ✅ 1/2/5/10 WJ 快选 + 手动（0<x≤100），转 WJ 到绑定地址 | ✅ `JnsEndorse.vue`（2026-11-24）|
 | owner-only **mint** | ✅ 合约 owner 才显示 🔨 | ⏸ 原判「暂不实现（合约 owner-only）」，**但 UI 对等要求保留入口**（见 §四 P5-11） |
 | 错误提示（名称格式、`GM.j`/`Nana.j` 大小写例外） | ✅ | 🟡 部分 |
 
@@ -282,17 +293,17 @@ v1 的路由表里只有 14 条，v2 现有 **22 个视图**。多出来的部�
 ### B. 区块 / 交易详情（P5-4 ~ P5-5）
 6. 区块详情：确认数、`extraData` 及 hex→文本、交易列表「输入数据」+ 「gas 桶」口径
 7. 交易详情：区块哈希行、**ABI 解码切换（12 份 ABI，纯函数 + spec）**、地址标签、gasPrice/手续费双单位
-8. 区块详情支持区块哈希入参（v1 `/#/block/:blockId` 同时接受高度和哈希）
+8. ✅ **已完成（2026-11-21）** 区块详情支持区块哈希入参（v1 `/#/block/:blockId` 同时接受高度和哈希）——`src/utils/block-param.ts`。**这一项此前是一条生产死链**：交易详情页的「区块哈希」行（PR #96）可点击跳 `/block/<哈希>`，而区块页一律 `BigInt(props.number)` 当高度 → RPC 参数非法 → 「未找到」
 
 ### C. 地址页资产与操作（P5-6 ~ P5-8）
 9. 资产面板补齐 **4 类**：Planet、FlyingJ、JNSDAO V（含 npub 展示）、CryptoJunks 墙（现有 7 类 → 11 类）。⚠️ 加完后记得同步 `KIND_ORDER` 与 `useCoreAssets` 的分批保护
 10. 「新手加油 0.005 J」入口（余额 0 且有 JTI2 时）
-11. WJ 发送 / JNS 转移支持 `.j` 域名解析（v1 两处都有）
+11. ✅ WJ 发送 / JNS 转移支持 `.j` 域名解析（v1 两处都有）—— 2026-11-22 交付，`src/utils/recipient-resolve.ts`；另**顺带补齐 v1 的 WJ 数量边界**（释放 `0<amt<100`、转账 `0<amt≤2000`），v2 此前一条都没做
 
 ### D. JNS（P5-9 ~ P5-11）
-12. DID 页 `/#/did/:jnsId`（复用地址视图，按域名反查地址）
-13. 打赏 endorse（1/2/5/10 + 手动 ≤100 WJ）
-14. owner-only mint 入口（保留 🔨，仅合约 owner 可见）
+12. ✅ DID 页 `/#/did/:jnsId`（2026-11-24，`DidProfile.vue` + `utils/did-resolve.ts`；复用地址视图按域名反查地址；未绑定 DOM 不复刻 v1 空白页 bug）
+13. ✅ 打赏 endorse（2026-11-24，`components/JnsEndorse.vue`；1/2/5/10 + 手动 0<x≤100 WJ；收方是**绑定地址**不是 owner）
+14. ✅ owner-only mint 入口（2026-11-24，`components/JnsMintPanel.vue`；本链 + 域名不存在 + 本人是合约 owner 才显示，未放开公开注册）
 
 ### E. CryptoJunks（P5-12）
 15. 全量浏览页：supply 状态、分页、铭文墙、标注说明、统计表、本地参照表 `punks/*.json`
@@ -317,9 +328,9 @@ v1 的路由表里只有 14 条，v2 现有 **22 个视图**。多出来的部�
 
 | 批次 | 内容 | 对应项 | 预估 | 验收要点 |
 |---|---|---|---|---|
-| **P5-1 浏览基础对等** | 一键添加主网 + 全局搜索补全 + 区块/交易详情缺字段（首页能量项已于 11-19 撤销） | A + B | 1.5–2 天 | 搜索 **5 类**输入全部命中（`.j` / `j3…` / 40位hex / 66位tx / 区块号）+ 无法识别时弹帮助；区块页有确认数/extraData；交易页能切 ABI 解码 |
+| **P5-1 浏览基础对等** ✅ 已完成（2026-11-21） | 一键添加主网 + 全局搜索补全 + 区块/交易详情缺字段 + 区块哈希入参（首页能量项已于 11-19 撤销） | A + B | 1.5–2 天 | 搜索 **5 类**输入全部命中（`.j` / `j3…` / 40位hex / 66位tx / 区块号）+ 无法识别时弹帮助；区块页有确认数/extraData；交易页能切 ABI 解码；`/block/<哈希>` 可正常打开 |
 | **P5-2 地址页对等** | 资产 4 类 + 新手加油 + `.j` 解析 | C | 1.5–2 天 | 4 类徽章显示且分批保护；两处 `.j` 解析成功 |
-| **P5-3 JNS 对等** | DID 页 + 打赏 + owner-only mint | D | 1–1.5 天 | DID 页可从地址页/域名页双向进入；打赏金额边界 0<x≤100 |
+| **P5-3 JNS 对等** | ✅ DID 页 + 打赏 + owner-only mint（2026-11-24 完成）| D | 1–1.5 天 | DID 页可从地址页/域名页双向进入；打赏金额边界 0<x≤100 |
 | **P5-4 CryptoJunks** | 全量浏览 + 统计 | E | 1–1.5 天 | 10000 枚分页不漏；元数据来源与 v1 一致（不额外压 RPC） |
 | **P5-5 链上红包** | 创建 / 抢 / 授权 | F | 1.5–2 天 | 2000 WJ / 500 个上限；JTI 资格校验；抢过提示 |
 | **P5-6 工具集对等** | 事件面板 + 5 合约 + 自定义 ABI | G | 2–3 天 | 事件按块号区间拉取不扫全链；自定义 ABI calldata 与 v1 一致；新增合约自动出现在 `/contracts` 目录 |
