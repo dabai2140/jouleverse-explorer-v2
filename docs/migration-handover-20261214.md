@@ -307,7 +307,17 @@ upstream/explorer-v2  = 59f42d9   ← 12-09 最新（PR #114）
 | PR #113（13 个 PR 的合并栈） | ✅ 已整栈合入 |
 | 测试基线 | `vitest` **1341 passed / 78 files** + `node:test` 3 = **1344** |
 | `npm run build` | EXIT 0 |
-| 三道门禁 | `check:baseline` ✅ / `check:roadmap` ✅（22 视图 35 模块 0 漏项）/ `v2-surface-check` ✅（27 路由 / 26 视图 / 无回退） |
+| 三道门禁 | `check:baseline` ✅ / `check:roadmap` ✅（**26 视图 39 模块 0 漏项**）/ `v2-surface-check` ✅（27 路由 / 26 视图 / 无回退） |
+
+> ⚠️ 修正：12-09 当日 memory 写的是「22 视图 35 模块」，**2026-12-14 实测为 26 视图 39 模块**。
+> 差异应为 #113 合并栈 + #114 合入后新增视图/模块所致，未逐项比对归属。
+> 后续以此为基准，勿再引用 12-09 的旧数字。
+>
+> 复核命令（2026-12-14 实跑，EXIT 0）：
+> ```bash
+> npm run check:baseline   # ✅ 测试基线与实测一致（1341 vitest + 3 node:test = 1344）
+> npm run check:roadmap    # ✅ 26 个视图，39 个模块，0 漏项
+> ```
 
 ### 待办（`docs/merge-stack-review-1209.md` §五 原文）
 
