@@ -23,7 +23,7 @@
 | 被 gitignore 的产物（`dist/`、`node_modules/`、`.solc-cache/`、`.test-artifacts/`） | 可重新生成，无需迁移 |
 
 所以**没有东西需要"补提交"**。真正的迁移风险只有一个：
-**73 个本地分支的「名字 → commit」映射只存在于本机**。
+**70 个本地分支的「名字 → commit」映射只存在于本机**。
 新机器 `git clone` 只会拿到远程已有的分支名，那些纯本地分支（如 `tM`、`merge9`、`trial`、`pr78`~`pr83`）
 以及本地与远程同名但指向不同 commit 的分支，会全部"消失"——commit 还在远程，但你不知道它叫什么、属于哪个主题。
 
@@ -38,7 +38,7 @@
 ```
 路径（本机）      : /Users/openclaw/git/jouleverse-explorer-v2
 当前在主线的 commit: 59f42d9  Merge PR #114: 地址页标签接线 + 5 处文档改判 + 合并栈后基线 1341
-本地分支数        : 73（含本次新建）
+本地分支数        : 70（41 已并入主线 + 28 未并入 + 1 本次新建交接分支）
 worktree          : /Users/openclaw/worktrees/pr62  (f35b18e, detached HEAD, 干净)
 ```
 
@@ -91,7 +91,7 @@ git checkout explorer-v2 && git reset --hard upstream/explorer-v2
 
 ---
 
-## 三、分支全量映射表（73 个）
+## 三、分支全量映射表（70 个）
 
 > 生成命令（可复现）：
 > ```bash
@@ -103,7 +103,7 @@ git checkout explorer-v2 && git reset --hard upstream/explorer-v2
 > done
 > ```
 
-### 3.1 已并入主线（44 个）——新机器可不管
+### 3.1 已并入主线（41 个）——新机器可不管
 
 这些分支的 commit 全部包含在 `upstream/explorer-v2` 里，历史已固化在主线。
 新机器不重建也**不影响任何功能**，只是 `git branch` 列表短一些。
@@ -152,7 +152,14 @@ git checkout explorer-v2 && git reset --hard upstream/explorer-v2
 | `pr61` | `f6afe04` | — | 已并入 |
 | `test/theme-store-smoke` | `dd192ab` | origin/test/theme-store-smoke | 已并入 |
 
-（表内实际条数 41，另加 `pr16`/`pr-19` 等见下节；总计 44 已并入 + 28 未并入 + 1 本次 = 73）
+> 校验命令：
+> ```bash
+> # 已并入数（应为 41）
+> for b in $(git for-each-ref --format='%(refname:short)' refs/heads/); do
+>   git merge-base --is-ancestor "$b" upstream/explorer-v2 2>/dev/null && echo x
+> done | wc -l
+> ```
+> 41 已并入 + 28 未并入（§3.2）+ 1 本次新建交接分支 = **70**
 
 ### 3.2 未并入主线（28 个）——**这些需要重建标签**
 
@@ -196,6 +203,20 @@ commit 都在远程（能被 `git fetch` 拿到），但**分支名 → commit �
 这些是 2026-10~11 期间 `fangsheng-sudo` 那批 PR（integration / payment / delivery / gas / agent / quality）
 的本地检出版本，原件在 `fs/*` 远程备份分支里（`fs/backup/pr4-…` ~ `fs/backup/pr9-…`）。
 **丢了不要紧。**
+
+---
+
+### 3.3 分档小计
+
+| 档 | 个数 | 重建建议 |
+|---|---|---|
+| A（有价值） | 10 | **建议重建** |
+| B（历史备份/已取代） | 9 | 可选 |
+| C（可安全丢弃） | 9 | 不必 |
+| 合计未并入 | **28** | |
+| 已并入主线（§3.1） | 41 | 不必 |
+| 本次新建交接分支 | 1 | 已推 origin |
+| **总计** | **70** | |
 
 ---
 
