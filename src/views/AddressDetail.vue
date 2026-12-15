@@ -2,6 +2,23 @@
   <div class="address-detail">
     <div class="page-header">
       <button @click="$router.push('/')" class="back-btn">← 返回首页</button>
+      <!-- v1 地址页顶部身份条（addressInfo.html:3-12）：JNS 头像 + 域名 + 「查看该DID数字身份的资料」→ /did/:name -->
+      <div v-if="jnsProfile" class="jns-identity">
+        <img
+          v-if="jnsProfile.image"
+          :src="jnsProfile.image"
+          class="jns-identity-img"
+          :alt="jnsProfile.display"
+        />
+        <div class="jns-identity-body">
+          <span class="jns-identity-name">{{ jnsProfile.display }}</span>
+          <button
+            v-if="jnsProfile.didPath"
+            class="jns-identity-did"
+            @click="$router.push(jnsProfile.didPath)"
+          >查看该DID数字身份的资料</button>
+        </div>
+      </div>
       <h1>地址详情</h1>
     </div>
 
@@ -191,6 +208,13 @@
           :description="txLoadError ? '请刷新页面重试' : '该地址在最近的区块中无交易记录'"
         />
       </div>
+
+      <!-- 合约源码 + 一致性验证（v1 addressInfo.html:336-470 对等）
+           仅在地址在部署清单里时渲染（富件自己判）；清单外地址不显示任何东西。 -->
+      <div class="panel">
+        <h2>📄 合约源码与验证</h2>
+        <ContractSourceSection :address="hexAddress as `0x${string}`" />
+      </div>
     </div>
   </div>
 </template>
@@ -208,6 +232,7 @@ import CoreAssetsPanel from '../components/CoreAssetsPanel.vue'
 import AddressWithLabel from '../components/AddressWithLabel.vue'
 import WJOperations from './WJOperations.vue'
 import CoreIdSection from './CoreIdSection.vue'
+import ContractSourceSection from '../components/ContractSourceSection.vue'
 import { publicClient } from '../config/client'
 import { encodeJVA, detectAddressFormat, normalizeToHex } from '../utils/jvaddress'
 import { JvLoading, JvPageState, JvHashText, JvActionButton } from '../design-system'
@@ -215,6 +240,7 @@ import { initTimeCache, getYearBlockRange, getAvailableYears, getAvgBlockTime } 
 import { decideNewbieGas, NEWBIE_GAS_AMOUNT_J } from '../utils/newbie-gas'
 import { useWalletStore } from '../stores/wallet'
 import { t } from '../i18n'
+import { buildJnsProfile, type JnsProfile } from '../utils/jns-profile'
 
 const router = useRouter()
 
@@ -241,6 +267,8 @@ function initAddress(raw: string) {
 }
 
 const jnsName = ref<string | null>(null)
+/** 地址页顶部身份条（v1 getAddressNS 的 metadata：头像 + 域名 + DID 入口） */
+const jnsProfile = ref<JnsProfile | null>(null)
 
 // WJ 余额：由 CoreAssetsPanel 统一读取后通过 @wj-balance 事件回传，
 // 消除此处与 useCoreAssets 的重复 balanceOf 读取
@@ -375,6 +403,30 @@ const loadJnsName = async (seq = loadSeq) => {
   } catch {
     if (isStale(seq)) return
     jnsName.value = null
+  }
+}
+
+// v1 地址页 getAddressNS()：_whois(address) → tokenId → tokenURI → parseTokenURI。
+// 与上面 loadJnsName 的区别：addr2name 只给名字字符串，而 v1 的身份条需要
+// 「头像 + 域名 + DID 链接」，这三样只有 tokenURI 的 metadata 里才有。
+// `_whois === 0` 是「这个地址没有域名」（不是错误）→ 不渲染，也不报错。
+const loadJnsProfile = async (seq = loadSeq) => {
+  try {
+    const tokenId = await publicClient.readContract({
+      address: JNS_ADDRESS, abi: jnsABI, functionName: '_whois',
+      args: [hexAddress.value as `0x${string}`],
+    }) as bigint
+    if (isStale(seq)) return
+    if (tokenId === 0n) { jnsProfile.value = null; return }
+    const uri = await publicClient.readContract({
+      address: JNS_ADDRESS, abi: jnsABI, functionName: 'tokenURI', args: [tokenId],
+    }) as string
+    if (isStale(seq)) return
+    jnsProfile.value = buildJnsProfile(uri)
+  } catch {
+    if (isStale(seq)) return
+    // 读不到就不显示身份条：宁可没有，也不拿半截数据拼一个看起来像真的身份
+    jnsProfile.value = null
   }
 }
 
@@ -534,6 +586,7 @@ watch(() => props.address, (v) => {
 function reloadAddressData() {
   const seq = ++loadSeq
   jnsName.value = null
+  jnsProfile.value = null
   wjBalance.value = null
   // 新手加油的输入属于「当前地址」，切地址必须清空，
   // 否则会短暂用上一个地址的余额决定是否显示按钮（比不显示更糟：可能转错人）
@@ -548,6 +601,7 @@ function reloadAddressData() {
   txLogsLoaded.value = false
   txLoadError.value = false
   loadJnsName(seq)
+  loadJnsProfile(seq)
   loadTransactions(currentYear.value, seq)
 }
 </script>
@@ -575,6 +629,45 @@ function reloadAddressData() {
 .back-btn:hover { background: var(--jv-bg-hover); }
 
 .page-header h1 { color: var(--jv-text-primary); margin: 0; }
+
+/* ── 地址页顶部身份条（v1 addressInfo.html:3-12 对等） ── */
+.jns-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 12px 16px;
+  background: var(--jv-bg-subtle);
+  border-radius: var(--jv-radius-md);
+}
+
+.jns-identity-img {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--jv-radius-md);
+  flex-shrink: 0;
+}
+
+.jns-identity-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+
+.jns-identity-name {
+  color: var(--jv-text-primary);
+  font-weight: 600;
+  font-size: 1rem;
+  word-break: break-all;
+}
+
+.jns-identity-did {
+  align-self: flex-start;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--jv-link);
+  font-size: 0.85rem;
+  cursor: pointer;
+  text-align: left;
+}
+.jns-identity-did:hover { text-decoration: underline; }
 
 .address-info { display: flex; flex-direction: column; gap: 24px; }
 

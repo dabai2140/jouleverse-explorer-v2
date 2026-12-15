@@ -313,7 +313,7 @@ import { config as wagmiConfig } from '@/stores/wallet'
 import { JvActionButton, JvHashText, JvPageState, JvLoading } from '../design-system'
 import JnsEndorse from '@/components/JnsEndorse.vue'
 import JnsMintPanel from '@/components/JnsMintPanel.vue'
-import { canMintJns } from '@/utils/jns-endorse'
+import { canMintJns, normalizeJnsId } from '@/utils/jns-endorse'
 
 const router = useRouter()
 const route = useRoute()
@@ -527,14 +527,22 @@ const onSearchClick = () => { searchDomain() }
 
 /** 搜索域名 */
 const searchDomain = async (domainName?: string) => {
-  const query = (domainName || searchQuery.value || '').trim().toLowerCase()
-  if (!query) return
+  const raw = (domainName || searchQuery.value || '').trim()
+  if (!raw) return
 
-  if (!query.endsWith('.j')) {
+  if (!raw.toLowerCase().endsWith('.j')) {
     error.value = '域名必须以 .j 结尾'
     domainInfo.value = null
     return
   }
+
+  // 大小写敏感域名必须保留原样（v1 jnsInfoController.js:281-283）：
+  //   if ($scope.jnsId == "gm.j") $scope.jnsId = "GM.j";
+  //   if ($scope.jnsId == "nana.j") $scope.jnsId = "Nana.j";
+  // 链上 `_nslookup` 区分大小写，`gm` → 0、`GM` → 28（2026-12-15 实测）。
+  // 一律 lowercase 会让 `GM.j` / `Nana.j` 永远查不到（且 WJ.TV / DC 这类有小写孪生域名的
+  // 会被静默换成别人的域名 —— 比查不到更危险，见 utils/jns-endorse.ts）。
+  const query = normalizeJnsId(raw) ?? raw.toLowerCase()
 
   const name = query.slice(0, -2)
   if (!name) {

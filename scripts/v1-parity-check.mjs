@@ -197,17 +197,24 @@ export function checkManifest(manifest, v1RoutePaths, v2RoutePaths) {
   // PR 一合入，理由（「PR #105 尚未合入」）就变成假话，而门禁照样放行。
   // 现在按语义硬判：missing = 「连页面都没有」。只要路由存在，就必须翻成 partial/full；
   // 若「页面在但功能没做完」，那本来就该是 partial 而不是 missing。
+  //
+  // ⚠️ 2026-12-15 修复盲区：stale-missing 原来只扫 `entries`（routes），**不扫 staticTools**。
+  // 后果：`/tools/contractx/index.html` 的 `expectV2Path: /tools/custom` 明明已在 v2 注册，
+  // 它却一直停在 `missing`，门禁永远不报 —— 正是本条 2.3 自己定义要拦的那种腐烂。
+  // 现在两组都扫（staticTools 的 v1Path 是 html 文件名形式，target 靠 expectV2Path 或 guessV2Path）。
   const staleHints = []
-  for (const entry of entries) {
-    if (entry.status !== 'missing') continue
-    const targets = entry.expectV2Path ? [entry.expectV2Path] : [guessV2Path(entry.v1Path)].filter(Boolean)
-    for (const target of targets) {
-      if (!v2RoutePaths.includes(target)) continue
-      errors.push(
-        `${entry.v1Path} 标记 missing，但 v2 已有路由 ${target}`
-        + ' —— 必须翻为 partial/full（missing 的语义是「连页面都没有」）',
-      )
-      staleHints.push(`${entry.v1Path} → ${target}`)
+  for (const [group, groupEntries] of [['routes', entries], ['staticTools', staticEntries]]) {
+    for (const entry of groupEntries) {
+      if (entry.status !== 'missing') continue
+      const targets = entry.expectV2Path ? [entry.expectV2Path] : [guessV2Path(entry.v1Path)].filter(Boolean)
+      for (const target of targets) {
+        if (!v2RoutePaths.includes(target)) continue
+        errors.push(
+          `${entry.v1Path} 标记 missing，但 v2 已有路由 ${target}`
+          + ` —— 必须翻为 partial/full（missing 的语义是「连页面都没有」）【${group}】`,
+        )
+        staleHints.push(`${entry.v1Path} → ${target}`)
+      }
     }
   }
 
