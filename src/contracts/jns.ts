@@ -105,6 +105,26 @@ export const jnsABI = [
     "stateMutability": "view",
     "type": "function"
   },
+  // 地址 → 域名 tokenId（v1 地址页 getAddressNS() 用这个；0 = 该地址没有域名）
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "name": "_whois",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
   // 获取 tokenURI (SVG)
   {
     "inputs": [
