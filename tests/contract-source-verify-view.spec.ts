@@ -87,14 +87,19 @@ const mountPanel = () => mount(ContractSourceVerify, { props: { address: ADDRESS
 
 // verify() 内部是「动态 import viem → 读代码 → 动态 import chain」的链式 await，
 // 单次 flushPromises 只推进一层微任务队列，按钮会一直停在 loading。
+//
+// ⚠️ 这里**不能**用固定轮数（曾是 `for (i < 12) { flushPromises(); setTimeout 0 }`）。
+// 动态 import 走真模块图，快慢取决于机器：本地 12 轮够用，CI 慢机器上就跑不完，
+// 于是 `.error` / `.result` 还没渲染 → 出现「Cannot call text on an empty DOMWrapper」。
+// 判据改成「等它真的结算」：每个用例断言的不是 error 就是 result，二者出现一个即结算，
+// 超时 5s 给慢机器留足余量，比数轮次稳定且不再随机器快慢漂移。
 const runVerify = async (w: ReturnType<typeof mountPanel>) => {
   await w.find('button').trigger('click')
-  // 注意：动态 import 走的是真模块图，仅 flushPromises 不够（微任务清完时
-  // import 的 promise 还没 settle），必须让出一次宏任务。
-  for (let i = 0; i < 12; i++) {
-    await flushPromises()
-    await new Promise(r => setTimeout(r, 0))
-  }
+  await vi.waitFor(
+    () => expect(w.find('.error').exists() || w.find('.result').exists()).toBe(true),
+    { timeout: 5000, interval: 10 },
+  )
+  await flushPromises()
 }
 
 beforeEach(() => {
