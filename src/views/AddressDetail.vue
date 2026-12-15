@@ -208,6 +208,13 @@
           :description="txLoadError ? '请刷新页面重试' : '该地址在最近的区块中无交易记录'"
         />
       </div>
+
+      <!-- 合约源码 + 一致性验证（v1 addressInfo.html:336-470 对等）
+           仅在地址在部署清单里时渲染（富件自己判）；清单外地址不显示任何东西。 -->
+      <div class="panel">
+        <h2>📄 合约源码与验证</h2>
+        <ContractSourceSection :address="hexAddress as `0x${string}`" />
+      </div>
     </div>
   </div>
 </template>
@@ -225,6 +232,7 @@ import CoreAssetsPanel from '../components/CoreAssetsPanel.vue'
 import AddressWithLabel from '../components/AddressWithLabel.vue'
 import WJOperations from './WJOperations.vue'
 import CoreIdSection from './CoreIdSection.vue'
+import ContractSourceSection from '../components/ContractSourceSection.vue'
 import { publicClient } from '../config/client'
 import { encodeJVA, detectAddressFormat, normalizeToHex } from '../utils/jvaddress'
 import { JvLoading, JvPageState, JvHashText, JvActionButton } from '../design-system'

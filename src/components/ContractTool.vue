@@ -118,11 +118,14 @@
         </template>
       </div>
     </div>
+
+    <!-- 🖥️ 操作记录（v1 tools/core 的 main-console 对等） -->
+    <ContractConsole :entries="consoleEntries" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { getPublicClient } from '@wagmi/core'
 import { writeContract, waitForTransactionReceipt } from 'wagmi/actions'
 import { WaitForTransactionReceiptTimeoutError } from 'viem'
@@ -132,6 +135,8 @@ import JvHashText from '../design-system/components/JvHashText.vue'
 import JvActionButton from '../design-system/components/JvActionButton.vue'
 import PinPanel from './PinPanel.vue'
 import ContractEventsPanel from './ContractEventsPanel.vue'
+import ContractConsole from './ContractConsole.vue'
+import { appendConsole, type ConsoleEntry } from '../utils/contract-console'
 import type { ToolboxContract } from '../contracts/toolbox'
 import { decodeRevertReason } from '../utils/revert'
 
@@ -170,6 +175,17 @@ const receipt = ref<TransactionReceipt | null>(null)
 
 // 交易确认等待超时（区块间隔约 15s，120s 覆盖约 8 个块）
 const TX_CONFIRM_TIMEOUT_MS = 120_000
+
+// 操作记录（v1 main-console）：连续试参数时能回头看前几次的结果
+const consoleEntries = ref<ConsoleEntry[]>([])
+const log = (text: string, level: ConsoleEntry['level'] = 'info') => {
+  consoleEntries.value = appendConsole(consoleEntries.value, { text, level })
+}
+
+// 换合约（同一实例复用 /tools/contract/:key）时清空：上一个合约的记录混进来会误导
+watch(() => props.contract.key, () => {
+  consoleEntries.value = []
+})
 
 function selectFunction(fn: AbiFunction) {
   selectedFn.value = fn
@@ -211,14 +227,20 @@ async function applyReceipt(rcpt: TransactionReceipt, notice = '') {
   const prefix = notice ? notice + '\n' : ''
   if (rcpt.status === 'success') {
     result.value = `${prefix}✅ 交易已确认`
+    log(`${selectedFn.value?.name ?? '交易'}() ✅ 已确认（区块 #${rcpt.blockNumber.toString()}）`, 'success')
   } else {
     result.value = `${prefix}❌ 上链失败（交易已回滚）`
+    let reason: string | null = null
     try {
-      const reason = await fetchRevertReason(rcpt.transactionHash, rcpt.blockNumber)
+      reason = await fetchRevertReason(rcpt.transactionHash, rcpt.blockNumber)
       if (reason) result.value = `${prefix}❌ 上链失败，错误信息是：${reason}`
     } catch {
       // 拿不到 revert 原因时保持通用提示
     }
+    log(
+      `${selectedFn.value?.name ?? '交易'}() ❌ 上链失败（已回滚）` + (reason ? `：${reason}` : ''),
+      'error',
+    )
   }
 }
 
@@ -294,12 +316,14 @@ async function execute() {
         args: args as never,
       })
       result.value = formatResult(data)
+      log(`${fn.name}() → ${result.value}`)
     } else {
       if (!walletStore.isConnected) {
         await walletStore.connect()
       }
       if (!walletStore.isConnected) {
         result.value = '❌ 未连接钱包，无法发送交易'
+        log(`${fn.name}() 未连接钱包，未发送`, 'error')
         return
       }
       const hash = await writeContract(config, {
@@ -310,6 +334,7 @@ async function execute() {
       })
       txHash.value = hash
       txStatus.value = 'pending'
+      log(`${fn.name}() 已提交 ${hash.slice(0, 10)}…`)
       try {
         // 链上能返回 receipt（无论成功/失败）即说明交易已上链，属于链上结果，如实展示
         let replacedNotice = ''
@@ -327,18 +352,21 @@ async function execute() {
           // 仅真正超时才提示超时，不自动轮询，请用户稍后手工刷新查看
           result.value = `⚠️ ${TX_CONFIRM_TIMEOUT_MS / 1000}秒内交易未确认，请稍后手工刷新页面查看最新状态`
           txStatus.value = ''
+          log(`${fn.name}() ${TX_CONFIRM_TIMEOUT_MS / 1000}s 内未确认`, 'error')
         } else {
           // 其他错误（网络中断、RPC 异常等）如实说明错误类型与详情
           const name = e instanceof Error ? e.name : '未知错误'
           const msg = e instanceof Error ? e.message : String(e)
           result.value = `❌ ${name}：${msg}`
           txStatus.value = ''
+          log(`${fn.name}() ❌ ${name}：${msg}`, 'error')
         }
       }
     }
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : String(e)
     result.value = `❌ ${msg}`
+    log(`${fn.name}() ❌ ${msg}`, 'error')
   } finally {
     loading.value = false
   }
