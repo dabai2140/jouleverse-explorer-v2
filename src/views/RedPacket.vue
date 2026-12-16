@@ -84,8 +84,8 @@
           </span>
         </div>
 
-        <!-- 校验提示 -->
-        <ul v-if="validation.errors.length" class="error-list">
+        <!-- 校验提示：只在用户交互过之后才显示（v1 是点「创建红包」时弹窗，不是开门就标红） -->
+        <ul v-if="touched && validation.errors.length" class="error-list">
           <li v-for="e in validation.errors" :key="e">{{ e }}</li>
         </ul>
 
@@ -111,6 +111,39 @@
           </div>
           <p v-if="copied" class="msg ok">已复制到剪贴板</p>
           <p v-if="copyError" class="msg error">{{ copyError }}</p>
+        </div>
+
+        <!-- 刚刚创建过的红包（本地缓存）—— v1 redpacketInfoController.js 对等 -->
+        <div v-if="myHistory.length" class="local-history">
+          <div class="local-history-head">
+            <h3>刚刚创建过的红包（本地缓存）</h3>
+            <button v-if="!clearHistoryConfirm" class="mini-btn" @click="clearHistoryConfirm = true">清空</button>
+            <span v-else class="confirm-row">
+              <span class="hint">仅清本机记录，不影响链上红包</span>
+              <button class="mini-btn" @click="clearLocalHistory">确定清空</button>
+              <button class="mini-btn" @click="clearHistoryConfirm = false">取消</button>
+            </span>
+          </div>
+          <table class="local-history-table">
+            <thead>
+              <tr>
+                <th>红包编号</th>
+                <th>红包总额(WJ)</th>
+                <th>红包个数</th>
+                <th>创建时间</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="h in myHistory" :key="h.id">
+                <td class="mono">
+                  <button class="link-btn" @click="goToPacketId(h.id)">{{ h.id }}</button>
+                </td>
+                <td>{{ h.amount }}</td>
+                <td>{{ h.quantity }}</td>
+                <td class="muted">{{ formatTime(h.createdAt) }}</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </template>
@@ -308,6 +341,12 @@ import {
   type PacketStatus,
   type RedPacketSnapshot,
 } from '../utils/redpacket'
+import {
+  appendHistory,
+  clearHistory as clearLocalPacketHistory,
+  loadHistory as loadLocalPacketHistory,
+  type RedPacketHistoryEntry,
+} from '../utils/redpacket-history'
 
 const route = useRoute()
 const router = useRouter()
@@ -381,7 +420,19 @@ const createdInfo = ref<{ shareText: string } | null>(null)
 const copied = ref(false)
 const copyError = ref<string | null>(null)
 
+// 「刚刚创建过的红包」本地缓存（v1 对等）。
+// 链上没有「我发过哪些红包」的索引（合约无事件），刷新就回看不了 → 完全靠 localStorage。
+const myHistory = ref<RedPacketHistoryEntry[]>(loadLocalPacketHistory(typeof localStorage === 'undefined' ? null : localStorage))
+const storageAvailable = typeof localStorage !== 'undefined'
+const clearHistoryConfirm = ref(false)
+
 const validation = computed(() => validateCreate(amountInput.value, quantityInput.value, allowance.value))
+
+// 用户碰过表单才显示校验错误。
+// v1 是「点创建红包 → 校验失败 → 弹 dialog 列出错误」，打开页面时既不显示也不禁用；
+// v2 原来一进页面就把「红包个数不能为空 / 红包总额不能为空」标红，
+// 等于对着什么都没做的用户报错 —— 呈现上比 v1 差（不是能力缺口，是过度打扰）。
+const touched = ref(false)
 
 const canApprove = computed(() => walletStore.isConnected && validation.value.amountWei !== null)
 const canCreate = computed(() =>
@@ -397,6 +448,7 @@ const allowanceText = computed(() => {
 })
 
 const onAmountInput = (ev: Event) => {
+  touched.value = true
   const el = ev.target as HTMLInputElement
   // 只保留数字与一个小数点，不静默改数值（清掉非法字符后原样回填）
   const cleaned = el.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1')
@@ -405,6 +457,7 @@ const onAmountInput = (ev: Event) => {
 }
 
 const onQuantityInput = (ev: Event) => {
+  touched.value = true
   const el = ev.target as HTMLInputElement
   const cleaned = el.value.replace(/\D/g, '')
   quantityInput.value = cleaned
@@ -435,6 +488,7 @@ const handleApprove = async () => {
 }
 
 const handleCreate = async () => {
+  touched.value = true
   if (!walletStore.address) return
   if (validation.value.amountWei === null || validation.value.quantity === null) return
   creating.value = true
@@ -451,6 +505,16 @@ const handleCreate = async () => {
     createdInfo.value = {
       shareText: buildShareText({ url, totalAmount: amountInput.value, quantity: quantityInput.value }),
     }
+    // 记入本地历史（v1 对等）。storage 不可用/写失败时 appendHistory 自己降级，不拦住创建。
+    myHistory.value = appendHistory(
+      storageAvailable ? localStorage : null,
+      {
+        id: formatPacketId(newPacketId.value),
+        amount: amountInput.value,
+        quantity: quantityInput.value,
+        createdAt: Date.now(),
+      },
+    )
     await refreshAllowance()
   } catch (error) {
     createError.value = '创建失败：' + mapRedPacketError(error)
@@ -473,6 +537,24 @@ const copyShareText = async () => {
 
 const goToPacket = () => {
   router.push(`/redpacket/${formatPacketId(newPacketId.value)}`)
+}
+
+/** 点本地历史里的红包编号 → 直接打开那个红包页 */
+const goToPacketId = (id: string) => {
+  router.push(`/redpacket/${id}`)
+}
+
+const clearLocalHistory = () => {
+  clearLocalPacketHistory(storageAvailable ? localStorage : null)
+  myHistory.value = []
+  clearHistoryConfirm.value = false
+}
+
+/** 本地时间（YYYY-MM-DD HH:mm），仅给本机历史列表用 */
+const formatTime = (ms: number) => {
+  const d = new Date(ms)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
 // ---------------------------------------------------------------- 抢红包页
@@ -732,6 +814,35 @@ watch(() => walletStore.address, () => {
 .created-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 .section-title { margin: 0; font-size: 1rem; color: var(--jv-text-primary); }
+
+/* 刚刚创建过的红包（本地缓存，v1 对等） */
+.local-history {
+  margin-top: 6px;
+  border: 1px solid var(--jv-border);
+  border-radius: var(--jv-radius-md);
+  padding: 14px 16px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.local-history-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  flex-wrap: wrap;
+}
+.local-history-head h3 { margin: 0; font-size: 0.95rem; color: var(--jv-text-primary); }
+.confirm-row { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.local-history-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+.local-history-table th, .local-history-table td {
+  text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--jv-border);
+}
+.local-history-table th { color: var(--jv-text-muted); font-weight: 500; font-size: 0.76rem; }
+.local-history-table td { color: var(--jv-text-secondary); }
+.local-history-table td.mono { font-family: var(--jv-font-mono); word-break: break-all; }
+.link-btn {
+  background: none; border: none; padding: 0; cursor: pointer;
+  color: var(--jv-link); font-family: var(--jv-font-mono); font-size: inherit;
+  text-align: left; word-break: break-all;
+}
+.link-btn:hover { color: var(--jv-link-hover); text-decoration: underline; }
+.muted { color: var(--jv-text-muted); }
 
 .history-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
 .history-table th, .history-table td {

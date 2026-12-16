@@ -417,9 +417,14 @@ export function useCheckinStats() {
         currentMonthIntegrity.value = checkIntegrity(currentMonthKey.value)
       }
 
-      // 默认展示最新月份（monthKeysArr 升序，最后一项最新）
+      // 默认展示最新月份。
+      // ⚠️ monthKeysArr 是**降序**（insertMonthKey 把更新的月份插到前面），
+      // 所以最新月份是第 0 项，不是最后一项 —— v1 也是取 monthKeys[0]。
+      // 2026-12-16 修：此前取 length-1 拿到的是「已加载范围内最老的那个月」，
+      // 而 shouldContinue() 判定「当前月已完整」后立刻停掉自动加载，
+      // 于是页面停在几个月前的数据、还声称「数据完整」。
       if (!currentMonthKey.value && monthKeysArr.length > 0) {
-        displayMonth(monthKeysArr[monthKeysArr.length - 1])
+        displayMonth(monthKeysArr[0])
       }
 
       hasMoreData.value = nextLoadStartId >= 0
