@@ -255,7 +255,9 @@ export function useJNSVote() {
         })
       })
 
-      proposals.value = list
+      // 最新在前（id 降序）—— v1 是边读边插的倒序（jnsVoteInfoController.js:234-238），
+      // v2 用一次 multicall 拿到 1..N，原本按升序 push，于是页面顶部变成 #1（最早那条）。
+      proposals.value = list.sort((a, b) => b.id - a.id)
     } catch (e) {
       if (seq !== proposalsSeq) return
       // 静默刷新（已有数据）失败不打断展示；无数据时（首载失败）始终暴露错误
