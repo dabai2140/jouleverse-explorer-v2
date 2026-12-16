@@ -188,13 +188,13 @@
 | 批次 | 内容 | 预估 | 状态 |
 |---|---|---|---|
 | **P5-1 浏览基础对等** | ~~首页 Free/Reserved Energy 四宫格~~（⛔ 撤销，见下）、一键添加主网（EIP-3085）、全局搜索补全（五类输入 + 帮助弹层）、区块详情（确认数 + extraData + 交易输入数据 + **区块哈希入参**）、交易详情（区块哈希 + **ABI 解码切换** + 地址标签 + gasPrice 双单位） | 1.5–2 天 | ✅ 完成（#96 / #99 合入；12-09 复核补记地址页标签） |
-| **P5-2 地址页对等** | 资产面板补 Planet / FlyingJ / JNSDAO V（含 npub）/ CryptoJunks 墙；「新手加油 0.005 J」；WJ 发送与 JNS 转移支持 `.j` 解析 | 1.5–2 天 | ⏳ 待开工 |
-| **P5-3 JNS 对等** | `/#/did/:name` DID 页；打赏 endorse（1/2/5/10 + 手动 ≤100 WJ）；owner-only mint 入口 | 1–1.5 天 | ⏳ 待开工 |
-| **P5-4 CryptoJunks** | 全量浏览页：supply 状态 / 分页（100 一页）/ 铭文墙 / 标注说明 / 静态统计表 | 1–1.5 天 | ⏳ 待开工 |
-| **P5-5 链上红包** | 创建（总额 ≤2000 WJ、≤500 个、WJ 授权）+ 红包信息 + 抢（幸运数字 + JTI 资格）+ 复制 | 1.5–2 天 | ⏳ 待开工 |
-| **P5-6 工具集对等** | 合约工具补**事件查询/订阅面板**；补 6 个缺失合约注册（`节点PoS` / `投票权PoS` / `CJDAO多签` / `Timelock0` / `JTI2Config` / `ecofund1`）；**自定义 ABI 交互**（`/tools/custom`）并下线 `contractx` 外链 | 2–3 天 | ⏳ 待开工 |
-| **P5-7 合约验证** | 地址页合约源码展示 + solc Web Worker 编译比对（版本/optimizer/evmVersion 取自部署清单），复现 v1 的 `exactMatch / partialMatch` | 2–3 天 | ⏳ 待开工 |
-| **P5-8 切换就绪** | 全量回归 + v1/v2 双跑逐页对照 + 切换方案（301/302 + 公告） | 1–2 天 | ⏳ 待开工 |
+| **P5-2 地址页对等** | 资产面板补 Planet / FlyingJ / JNSDAO V（含 npub）/ CryptoJunks 墙；「新手加油 0.005 J」；WJ 发送与 JNS 转移支持 `.j` 解析 | 1.5–2 天 | ✅ 完成（`CoreAssetsPanel.vue` + `utils/newbie-gas.ts` + `utils/recipient-resolve.ts`，11-23 起） |
+| **P5-3 JNS 对等** | `/#/did/:name` DID 页；打赏 endorse（1/2/5/10 + 手动 ≤100 WJ）；owner-only mint 入口 | 1–1.5 天 | ✅ 完成（`DidProfile.vue` / `JnsEndorse.vue` / `JnsMintPanel.vue`，11-24 起） |
+| **P5-4 CryptoJunks** | 全量浏览页：supply 状态 / 分页（100 一页）/ 铭文墙 / 标注说明 / 静态统计表 | 1–1.5 天 | ✅ 完成（`views/CryptoJunks.vue` + 3 条路由，见 §一 #36） |
+| **P5-5 链上红包** | 创建（总额 ≤2000 WJ、≤500 个、WJ 授权）+ 红包信息 + 抢（幸运数字 + JTI 资格）+ 复制 | 1.5–2 天 | ✅ 完成（`views/RedPacket.vue` + `composables/useRedPacket.ts`，见 §一 #39） |
+| **P5-6 工具集对等** | 合约工具补**事件查询/订阅面板**；补 6 个缺失合约注册（`节点PoS` / `投票权PoS` / `CJDAO多签` / `Timelock0` / `JTI2Config` / `ecofund1`）；**自定义 ABI 交互**（`/tools/custom`）并下线 `contractx` 外链 | 2–3 天 | ✅ 完成（`ContractEventsPanel.vue` / `CustomAbi.vue` / toolbox 17 合约；⚠️ 实际补 5 个：`CJDAO多签`/`Timelock0` 在 v1 是注释状态，不算缺口，见 §二·G 纠错注） |
+| **P5-7 合约验证** | 地址页合约源码展示 + solc Web Worker 编译比对（版本/optimizer/evmVersion 取自部署清单），复现 v1 的 `exactMatch / partialMatch` | 2–3 天 | ✅ 完成（`ContractSourceSection.vue` / `ContractSourceVerify.vue` / `solc.worker.ts` / `utils/contract-reproducibility.ts`，实测 18/18 可复现，见 `docs/contract-verification-2026-11-30.md`） |
+| **P5-8 切换就绪** | 全量回归 + v1/v2 双跑逐页对照 + 切换方案（301/302 + 公告） | 1–2 天 | 🟡 部分：方案已写（`docs/switchover-plan.md`）+ 两条门禁已进 CI；**逐页双跑人工对照未做**、DNS/证书归属待教链定 |
 
 **P5-1 已完成项（2026-11-20 ~ 11-21 合入，批次已完成；2026-12-09 复核后补记最后两项）**：
 
