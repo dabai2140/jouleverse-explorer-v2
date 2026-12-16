@@ -204,9 +204,9 @@ done
 
 ## 八、这份手册没解决的问题
 
-- **双跑逐页对照仍未做**。合完 11 个 PR 之后才是做这件事的时机（现在做要对着
-  一份还没合入的主线，白做）。本机 Playwright 的 Chromium 在 macOS 11 上
-  缺 `LocalAuthenticationEmbeddedUI` 无法启动（已实测），需要人工或换机器。
+- ~~**双跑逐页对照仍未做**~~ → **2026-12-16 已做**（`docs/v1-v2-dualrun-20261216.md`）。
+  方法上纠正一条：Playwright 自带的 `chromium` / `headless_shell` 在 macOS 11 上缺
+  `CATapDescription` 符号确实起不来，但传 **`channel: 'chrome'`** 用系统 Chrome 即可。
 - **`ContractTool.vue` / `CoreAssetsPanel.vue` 仍在 ALLOWLIST**，11 个 PR 里
   #106 又改了 `ContractTool.vue`（加事件面板），合入后要重新看行数是否还超限。
 

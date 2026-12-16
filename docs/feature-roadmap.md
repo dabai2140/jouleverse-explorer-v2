@@ -194,7 +194,7 @@
 | **P5-5 链上红包** | 创建（总额 ≤2000 WJ、≤500 个、WJ 授权）+ 红包信息 + 抢（幸运数字 + JTI 资格）+ 复制 | 1.5–2 天 | ✅ 完成（`views/RedPacket.vue` + `composables/useRedPacket.ts`，见 §一 #39） |
 | **P5-6 工具集对等** | 合约工具补**事件查询/订阅面板**；补 6 个缺失合约注册（`节点PoS` / `投票权PoS` / `CJDAO多签` / `Timelock0` / `JTI2Config` / `ecofund1`）；**自定义 ABI 交互**（`/tools/custom`）并下线 `contractx` 外链 | 2–3 天 | ✅ 完成（`ContractEventsPanel.vue` / `CustomAbi.vue` / toolbox 17 合约；⚠️ 实际补 5 个：`CJDAO多签`/`Timelock0` 在 v1 是注释状态，不算缺口，见 §二·G 纠错注） |
 | **P5-7 合约验证** | 地址页合约源码展示 + solc Web Worker 编译比对（版本/optimizer/evmVersion 取自部署清单），复现 v1 的 `exactMatch / partialMatch` | 2–3 天 | ✅ 完成（`ContractSourceSection.vue` / `ContractSourceVerify.vue` / `solc.worker.ts` / `utils/contract-reproducibility.ts`，实测 18/18 可复现，见 `docs/contract-verification-2026-11-30.md`） |
-| **P5-8 切换就绪** | 全量回归 + v1/v2 双跑逐页对照 + 切换方案（301/302 + 公告） | 1–2 天 | 🟡 部分：方案已写（`docs/switchover-plan.md`）+ 两条门禁已进 CI；**逐页双跑人工对照未做**、DNS/证书归属待教链定 |
+| **P5-8 切换就绪** | 全量回归 + v1/v2 双跑逐页对照 + 切换方案（301/302 + 公告） | 1–2 天 | 🟢 工程侧完成：方案（`docs/switchover-plan.md`）+ 两条门禁进 CI + **双跑逐页对照已做**（`docs/v1-v2-dualrun-20261216.md`，修 3 个真 bug）；仅剩「jscan.jnsdao.com 的 DNS/机器权限」待教链定 |
 
 **P5-1 已完成项（2026-11-20 ~ 11-21 合入，批次已完成；2026-12-09 复核后补记最后两项）**：
 
