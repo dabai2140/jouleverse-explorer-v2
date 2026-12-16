@@ -42,5 +42,12 @@ jobs:
       # 放在 npm test 之后、build 之前：测试本身挂了先报测试，不浪费在数字校对上。
       - name: Check test baseline matches docs
         run: npm run check:baseline
+      # 切换判据门禁（2026-12-16）：docs/switchover-plan.md §一 把这两条写成
+      # 切换硬前置的「判定方式」，但此前工作流里从未执行 —— 本地跑绿靠自觉。
+      # 顺序放在 build 之前：判据挂了先报判据，不浪费构建。
+      - name: Check v1 parity manifest
+        run: npm run check:parity
+      - name: Check v2 surface has no regressions
+        run: npm run check:surface
       - name: Build with project type checking
         run: npm run build
