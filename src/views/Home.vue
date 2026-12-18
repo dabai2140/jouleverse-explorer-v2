@@ -1,14 +1,6 @@
 <template>
   <div class="home">
     <div class="page-header">
-      <div class="logo-row">
-        <svg width="40" height="40" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
-          <circle cx="256" cy="256" r="256" fill="#EB1727"/>
-          <path fill="#fefefe" d="M202.4025 130.5h127.195q.2 75-.5 150-5 79.5-82.5 97.5-34.4 6.2-68-3-54.3-18.8-64.5-75.5a133 133 0 0 1-2.5-28h56q3.2 66.9 69 55.5 27-8 33.5-35.5.3-4.3 2-13 .7-49 .5-98a1260 1260 0 0 0-71-1M305.6 226l60 100 60-100"/>
-        </svg>
-        <h1>Jouleverse</h1>
-      </div>
-
       <div class="status-bar">
         <div
           class="status-pill"
@@ -454,20 +446,6 @@ onUnmounted(() => { unwatchBlocks?.() })
   margin-bottom: 28px;
 }
 
-.logo-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-bottom: 18px;
-}
-
-.logo-row h1 {
-  margin: 0;
-  font-size: 1.8rem;
-  font-weight: 700;
-  color: var(--jv-text-primary);
-}
-
 .status-bar {
   display: flex;
   gap: 12px;
@@ -844,7 +822,6 @@ onUnmounted(() => { unwatchBlocks?.() })
 
 @media (max-width: 768px) {
   .page-header { padding: 18px 0; }
-  .logo-row h1 { font-size: 1.4rem; }
   .status-bar { gap: 8px; }
   .search-box { max-width: 100%; }
   .timelock-grid { grid-template-columns: 1fr; }

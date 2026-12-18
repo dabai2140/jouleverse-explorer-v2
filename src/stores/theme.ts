@@ -51,5 +51,14 @@ export const useThemeStore = defineStore('theme', () => {
     setMode(isDark.value ? 'light' : 'dark')
   }
 
-  return { mode, isDark, naiveTheme, naiveThemeOverrides, setMode, toggle }
+  /* 三态循环：light → dark → system → light。
+     顺序按「显式浅色 → 显式深色 → 交给系统」排，回到 system 意味着重新跟随系统。*/
+  const MODE_CYCLE: ThemeMode[] = ['light', 'dark', 'system']
+
+  function cycle() {
+    const i = MODE_CYCLE.indexOf(mode.value)
+    setMode(MODE_CYCLE[(i + 1) % MODE_CYCLE.length])
+  }
+
+  return { mode, isDark, naiveTheme, naiveThemeOverrides, setMode, toggle, cycle }
 })

@@ -36,3 +36,10 @@ export function isSwitchReady(manifest: ParityManifest): { ready: boolean, pendi
 export function countByStatus(entries: Array<{ status: string }>): Record<string, number>
 export function guessV2Path(v1Path: string): string | null
 export function renderMarkdownTable(manifest: ParityManifest): string
+
+// ── 2026-12-18：人读版 §2.1 表 vs manifest 的 drift 检查 ──
+export function extractChecklistSection(markdown: string): string | null
+export function checkChecklistTable(
+  markdown: string,
+  manifest: unknown,
+): { errors: string[] }

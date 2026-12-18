@@ -402,3 +402,104 @@ describe('生成的对照表不得与清单漂移', () => {
     expect(generated.split('\n')[0]).toContain('请勿手改')
   })
 })
+
+// ── 2026-12-18：人读版 §2.1 表 vs manifest 的 drift ─────────────
+//
+// 事实依据：12-15 全量复核把 manifest 全翻成 full，但 §2.1 的人读表有 6 行
+// 仍是 11 月的旧结论（`/#/` `/#/block` `/#/address` `/tools` `/tools/core`
+// `/tools/contractx` 全都写着 🟡/❌）。文档里写着「以 manifest 为准」，
+// 却没有任何会失败的检查去核对这句话 —— 与 12-17 那两条「可选后续」同型。
+import { checkChecklistTable, extractChecklistSection } from '../scripts/v1-parity-check.mjs'
+
+const manifestMini = {
+  routes: [
+    { v1Path: '/', v2Paths: ['/'], status: 'full', gaps: [] },
+    { v1Path: '/block/:blockId', v2Paths: ['/block/:number'], status: 'full', gaps: [] },
+  ],
+  staticTools: [
+    { v1Path: '/tools/index.html', v2Paths: ['/tools'], status: 'full', gaps: [] },
+  ],
+}
+const docWith = (rows: string[]) => [
+  '# 清单', '', '### 2.1 v1 路由与 v2 现状对照', '',
+  '| v1 路由 | v1 页面 | v2 对应 | 对等状态 |', '|---|---|---|---|', ...rows,
+  '', '### 2.2 别的小节', '', '| 无关 | 表 |', '|---|---|', '| `/#/x` | 🟡 |',
+].join('\n')
+
+it('表与 manifest 一致 → 无错（含 ✅/🟡 两种图标）', () => {
+  const doc = docWith([
+    '| `/#/` | `main.html` | `/` `Home.vue` | ✅ 对等 |',
+    '| `/#/block/:blockId` | `blockInfos.html` | `/block/:number` `BlockDetail.vue` | ✅ 对等（哈希入参已齐） |',
+    '| `/tools/index.html` | 工具集入口 | `/tools` `ToolsHome.vue` | ✅ 对等 |',
+  ])
+  expect(checkChecklistTable(doc, manifestMini).errors).toEqual([])
+})
+
+it('表写 🟡 但 manifest 是 full → 报错并点名路径', () => {
+  const doc = docWith([
+    '| `/#/` | `main.html` | `/` `Home.vue` | 🟡 部分 |',
+    '| `/#/block/:blockId` | `blockInfos.html` | `/block/:number` | ✅ 对等 |',
+    '| `/tools/index.html` | 工具集入口 | `/tools` | ✅ 对等 |',
+  ])
+  const errors = checkChecklistTable(doc, manifestMini).errors
+  expect(errors).toHaveLength(1)
+  expect(errors[0]).toContain('/')
+  expect(errors[0]).toContain('🟡')
+})
+
+it('表写 ❌ 但 manifest 是 full → 报错（contractx 曾经就是这个形态）', () => {
+  const doc = docWith([
+    '| `/#/` | x | `/` | ✅ 对等 |',
+    '| `/#/block/:blockId` | x | `/block/:number` | ✅ 对等 |',
+    '| `/tools/index.html` | x | `/tools` | ❌ 缺失 |',
+  ])
+  expect(checkChecklistTable(doc, manifestMini).errors.some(e => e.includes('/tools/index.html'))).toBe(true)
+})
+
+it('状态列没有图标 → 报错（不能靠留空逃过比对）', () => {
+  const doc = docWith([
+    '| `/#/` | x | `/` | 已完成 |',
+    '| `/#/block/:blockId` | x | `/block/:number` | ✅ 对等 |',
+    '| `/tools/index.html` | x | `/tools` | ✅ 对等 |',
+  ])
+  expect(checkChecklistTable(doc, manifestMini).errors.some(e => e.includes('没有'))).toBe(true)
+})
+
+it('表少了一行（manifest 有条目没进表）→ 报错', () => {
+  const doc = docWith([
+    '| `/#/` | x | `/` | ✅ 对等 |',
+    '| `/tools/index.html` | x | `/tools` | ✅ 对等 |',
+  ])
+  expect(checkChecklistTable(doc, manifestMini).errors.some(e => e.includes('/block/:blockId'))).toBe(true)
+})
+
+it('表里多了一行 manifest 没有的路径 → 报错', () => {
+  const doc = docWith([
+    '| `/#/` | x | `/` | ✅ 对等 |',
+    '| `/#/block/:blockId` | x | `/block/:number` | ✅ 对等 |',
+    '| `/tools/index.html` | x | `/tools` | ✅ 对等 |',
+    '| `/#/ghost` | x | `/ghost` | ✅ 对等 |',
+  ])
+  expect(checkChecklistTable(doc, manifestMini).errors.some(e => e.includes('ghost'))).toBe(true)
+})
+
+it('找不到 ### 2.1 小节 → 报错（解析器失效不许静默通过）', () => {
+  expect(checkChecklistTable('# 没有小节\n\n| `/#/` | x | `/` | ✅ |', manifestMini).errors.length).toBeGreaterThan(0)
+})
+
+it('小节存在但表是空的 → 报错（空表不许假绿）', () => {
+  const doc = '### 2.1 v1 路由\n\n没有任何表格\n\n### 2.2 下一节\n'
+  expect(checkChecklistTable(doc, manifestMini).errors.length).toBeGreaterThan(0)
+})
+
+it('extractChecklistSection 只取 2.1（不吞 2.2 的无关表）', () => {
+  const section = extractChecklistSection(docWith(['| `/#/` | x | `/` | ✅ 对等 |']))
+  expect(section).toBeTruthy()
+  expect(section).not.toContain('无关')
+})
+
+it('仓库真实清单与真实 manifest 必须一致（这才是本门禁的实战那条）', () => {
+  const checklist = readFileSync(resolve(ROOT, 'docs/v1-parity-checklist.md'), 'utf8')
+  const manifest = JSON.parse(readFileSync(resolve(ROOT, 'docs/reference/v1-parity-manifest.json'), 'utf8'))
+  expect(checkChecklistTable(checklist, manifest).errors).toEqual([])
+})

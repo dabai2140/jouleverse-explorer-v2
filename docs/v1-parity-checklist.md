@@ -75,13 +75,14 @@
 > 但它不能当「是否 100% 打勾」的判据——那必须由会失败的检查守住。
 > 下表往下若与 manifest 冲突，**以 manifest 为准**，并请顺手修正本表。
 > 切换判据只看：`npm run check:parity` 输出的「切换就绪」。
+> **2026-12-18 起本表状态列也有门禁**：`check:parity` 会逐行比对表里 ✅/🟡/❌ 与 manifest 的 status（`checkChecklistTable`），不一致直接 EXIT 1——此前 6 行自 11 月起就停着旧结论（例如「区块哈希入参在 PR #99，未合入」），manifest 早已 full，没有任何检查看得见。
 
 | v1 路由 | v1 页面 / 控制器 | v2 对应 | 对等状态 |
 |---|---|---|---|
-| `/#/` | `main.html` / `mainController.js` | `/` `Home.vue` | 🟡 部分（见 §三 A） |
-| `/#/block/:blockId` | `blockInfos.html` | `/block/:number` `BlockDetail.vue` | 🟡 部分（确认数 / extraData / 交易输入数据已齐；**仍仅支持高度**，区块哈希入参在 PR #99，未合入） |
+| `/#/` | `main.html` / `mainController.js` | `/` `Home.vue` | ✅ 对等（全局搜索五类输入 + 帮助弹层、一键加主网、能量四宫格已撤销，见 §三 A） |
+| `/#/block/:blockId` | `blockInfos.html` | `/block/:number` `BlockDetail.vue` | ✅ 对等（确认数 / extraData / 交易输入数据 / 区块哈希入参 #99 已合入） |
 | `/#/tx/:transactionId` | `transactionInfos.html` | `/tx/:hash` `TransactionDetail.vue` | ✅ 对等（区块哈希行 / ABI 解码切换 / 地址标签 / J·Gwei 双单位均已齐，#96 合入） |
-| `/#/address/:addressId` | `addressInfo.html`（618 行） | `/address/:address` `AddressDetail.vue` | 🟡 部分（资产面板覆盖 7 类，v1 有 9 类，见 §三 C） |
+| `/#/address/:addressId` | `addressInfo.html`（618 行） | `/address/:address` `AddressDetail.vue` | ✅ 对等（资产面板 11 类（P5-2）、新手加油、`.j` 解析、合约源码与验证，见 §三 C） |
 | `/#/did/:jnsId` | `addressInfo.html`（DID 视图复用） | `/did/:jnsId` `DidProfile.vue` | ✅ 已对齐（2026-11-24）|
 | `/#/cryptojunks` | `junksInfo.html` | `/cryptojunks` `CryptoJunks.vue` | ✅ 已对等（P5-4，#103；supply 状态 / 像素墙 / 金灰标 / 稀有度 / 统计表） |
 | `/#/cryptojunks/page/:pageId` | 同上 | `/cryptojunks/page/:pageId` `CryptoJunks.vue` | ✅ 已对等（P5-4，#103；每页 100） |
@@ -91,9 +92,9 @@
 | `/#/jns/:jnsId` | `jnsInfo.html` | `/jns/:name` `JNSQuery.vue` | ✅ 已对齐（2026-11-24 补打赏 + owner-only mint）|
 | `/#/jnsvote/` | `jnsVoteInfo.html` | `/jnsvote` `JNSVote.vue` | ✅ 对等并超出（v2 有详情页 + 治理端） |
 | `/#/core/checkin/` | `coreCheckInInfo.html` | `/core/checkin` `CoreCheckinStats.vue` | ✅ 对等 |
-| `/tools/index.html` | 工具集入口 | `/tools` `ToolsHome.vue` | 🟡 部分（`contractx` 仍外链 v1） |
-| `/tools/core/index.html` | 核心合约工具（部署/调用/事件订阅） | `/tools/contract/:key` × 12 | 🟡 部分（缺**事件查询面板**、缺自定义 ABI） |
-| `/tools/contractx/index.html` | 其他合约工具（含自定义 ABI 输入） | ❌ 仍外链 v1 | ❌ 缺失 |
+| `/tools/index.html` | 工具集入口 | `/tools` `ToolsHome.vue` | ✅ 对等（`contractx` 已由 `/tools/custom` 取代，外链下线） |
+| `/tools/core/index.html` | 核心合约工具（部署/调用/事件订阅） | `/tools/contract/:key` × 17 | ✅ 对等（事件查询/订阅面板 `ContractEventsPanel.vue`、17 合约注册、自定义 ABI，P5-6） |
+| `/tools/contractx/index.html` | 其他合约工具（含自定义 ABI 输入） | `/tools/custom` `CustomAbi.vue` | ✅ 对等（P5-6，2026-11-29；外链已下线） |
 | `/tools/airdrop/merkle-proof-generator.html` | 默克尔证明生成 | `/tools/merkle` | ✅ 对等 |
 
 ### 2.2 v1 全局能力（不在路由里但影响可用性）

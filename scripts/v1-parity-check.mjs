@@ -302,6 +302,79 @@ export function renderMarkdownTable(manifest) {
   ].join('\n')
 }
 
+// ── 4. 人读版表格 drift 检查（2026-12-18 补）──────────────────
+//
+// 背景：§2.1 的人读表曾长期写着 🟡/❌，manifest 早已全 full —— 文档内还写着
+// 「以 manifest 为准」，但**没有任何会失败的检查**去核对这句话。
+// 结果是 12-15 全量复核后，表里 6 行（/、/block、/address、/tools、/tools/core、
+// /tools/contractx）至今仍写着 11 月的旧结论（例如「区块哈希入参在 PR #99，未合入」）。
+//
+// 这里按 manifest 复算 §2.1 表的每一行状态图标，不一致即报错；
+// 并双向核对「表里有的行 manifest 必须有，反之亦然」。
+
+const CHECKLIST_SECTION = { start: '### 2.1', end: '### 2.2' }
+const STATUS_ICON = { full: '✅', partial: '🟡', missing: '❌' }
+
+/** 取出 §2.1 小节的文本（不含标题行本身）。找不到节返回 null。 */
+export function extractChecklistSection(markdown) {
+  const start = markdown.indexOf(CHECKLIST_SECTION.start)
+  if (start < 0) return null
+  const end = markdown.indexOf(CHECKLIST_SECTION.end, start)
+  return markdown.slice(start, end < 0 ? undefined : end)
+}
+
+/**
+ * 校验人读版清单 §2.1 表与 manifest 的状态一致性。
+ *
+ * @returns { errors: string[] } 空数组 = 一致
+ */
+export function checkChecklistTable(markdown, manifest) {
+  const errors = []
+  const section = extractChecklistSection(markdown)
+  if (section === null) return { errors: ['找不到 ### 2.1 小节（表结构变了就拒绝对空表放行）'] }
+
+  const rows = []
+  for (const line of section.split('\n')) {
+    const trimmed = line.trim()
+    if (!trimmed.startsWith('|') || !trimmed.startsWith('| `')) continue
+    const cells = trimmed.split('|').map(cell => cell.trim())
+    // cells[0] 是空串（行首 |），cells[1..4] 分别是 v1 / v1 页面 / v2 / 状态
+    if (cells.length < 5) continue
+    const raw = cells[1].match(/^`([^`]+)`/)?.[1]
+    if (!raw) continue
+    rows.push({ path: normalizeV1Path(raw.replace(/^\/#/, '')), statusCell: cells[4] })
+  }
+  if (!rows.length) return { errors: ['§2.1 表里没解析出任何行（解析器失效，拒绝空表假绿）'] }
+
+  const entries = [...(manifest.routes ?? []), ...(manifest.staticTools ?? [])]
+  const byPath = new Map(entries.map(entry => [entry.v1Path, entry]))
+
+  for (const row of rows) {
+    const entry = byPath.get(row.path)
+    if (!entry) {
+      errors.push(`§2.1 表里登记了 manifest 没有的 v1 路径：${row.path}`)
+      continue
+    }
+    const expected = STATUS_ICON[entry.status]
+    const actual = row.statusCell.match(/^(✅|🟡|❌)/)?.[1]
+    if (!actual) {
+      errors.push(`§2.1 表 ${row.path} 的状态列没有 ✅/🟡/❌ 标记：${row.statusCell.slice(0, 40)}`)
+    } else if (actual !== expected) {
+      errors.push(
+        `§2.1 表 ${row.path} 写 ${actual}，manifest 是 ${entry.status}（应为 ${expected}）`
+        + ' —— 以 manifest 为准改表，或改 manifest 并重跑 check:parity',
+      )
+    }
+  }
+
+  const listed = new Set(rows.map(row => row.path))
+  for (const entry of entries) {
+    if (!listed.has(entry.v1Path)) errors.push(`manifest 的条目没出现在 §2.1 表里：${entry.v1Path}`)
+  }
+
+  return { errors }
+}
+
 // ── 3. CLI ────────────────────────────────────────────────────
 
 function readJson(file) {
@@ -388,6 +461,12 @@ function main() {
     v2Routes,
   )
   errors.push(...manifestErrors)
+
+  // 人读版 §2.1 表 vs manifest（2026-12-18 补）：此前 6 行状态腐烂近一个月无人发现
+  errors.push(...checkChecklistTable(
+    readFileSync(resolve(ROOT, 'docs/v1-parity-checklist.md'), 'utf8'),
+    manifest,
+  ).errors)
 
   for (const hint of staleHints) {
     console.log(`⚠️  stale：${hint} 的路由已存在，清单仍标记 missing —— 请核对并翻转状态`)

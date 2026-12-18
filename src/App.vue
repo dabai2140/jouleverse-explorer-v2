@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   NConfigProvider,
   NMessageProvider,
@@ -12,6 +12,10 @@ import { useWalletStore, config as wagmiConfig } from './stores/wallet'
 import { useThemeStore } from './stores/theme'
 import { describeChain, chainBadgeTitle, type ChainBadge } from './utils/chain-label'
 import { switchOrAddChain, outcomeMessage, type Eip1193Provider } from './utils/add-chain'
+import { headerAddressLabel } from './utils/header-address'
+import { buildJnsProfile } from './utils/jns-profile'
+import { publicClient } from './config/client'
+import { JNS_ADDRESS, jnsABI } from './contracts/jns'
 
 const walletStore = useWalletStore()
 const themeStore = useThemeStore()
@@ -25,7 +29,82 @@ const themeStore = useThemeStore()
 const rawChainId = ref<string | number | null>(null)
 const badge = computed<ChainBadge>(() => describeChain(rawChainId.value))
 const badgeTitle = computed(() => chainBadgeTitle(badge.value))
+
+/** 三态主题按钮的悬浮说明：明说「点击后会去哪」，否则用户不知道有 system 这一档 */
+const themeToggleTitle = computed(() => {
+  switch (themeStore.mode) {
+    case 'light':
+      return '当前：浅色（点击切到深色）'
+    case 'dark':
+      return '当前：深色（点击切到跟随系统）'
+    default:
+      return '当前：跟随系统（点击切到浅色）'
+  }
+})
 const chainSwitching = ref(false)
+
+/**
+ * 顶栏地址文本：JNS 域名 > B32 > hex（见 utils/header-address.ts）。
+ * 域名要读链，所以单独一个 ref；读不到就退回 B32，不影响地址可点可看。
+ */
+const jnsName = ref<string | null>(null)
+/**
+ * JNS NFT 的图（`tokenURI` 里的 `image`，本链全部是内联 SVG）。
+ * v1 顶栏就是这么干的（`index.html:177` 直接 `<img src="jns_info.image">`），
+ * 而这张 SVG 本身就写着域名，所以图在的时候优先显示图，文字退居 alt/title。
+ */
+const jnsImage = ref<string | null>(null)
+/** 图加载失败（比如哪天 image 字段坏了）→ 退回文字，不留一块空白 */
+const jnsImageFailed = ref(false)
+const showJnsAvatar = computed(() => !!jnsImage.value && !jnsImageFailed.value)
+const headerAddress = computed(() =>
+  headerAddressLabel(walletStore.address, jnsName.value)
+)
+const headerAddressTitle = computed(() => {
+  const l = headerAddress.value
+  if (!l.full) return ''
+  return l.kind === 'jns'
+    ? `${l.text}（${l.full}）`
+    : `${l.full}（当前显示 B32 形式）`
+})
+
+/**
+ * v1 的 `getAddressJNS()` 对等：`_whois(address)` → tokenId → `tokenURI` → metadata。
+ *
+ * 为什么不用 `addr2name`：那只给域名（纯文本）。v1 顶栏显示的是
+ * `jns_info.image`——也就是这个 NFT 自己的图，只有当 tokenURI 读得到时才拿得到。
+ * 两条链路都是 2 次 RPC（旧的 addr2name 1 次 + 缺图），所以没有取舍代价。
+ */
+const loadJnsName = async (address: string | null) => {
+  if (!address) { jnsName.value = null; jnsImage.value = null; jnsImageFailed.value = false; return }
+  const asked = address
+  try {
+    const tokenId = await publicClient.readContract({
+      address: JNS_ADDRESS, abi: jnsABI, functionName: '_whois',
+      args: [asked as `0x${string}`],
+    }) as bigint
+    // 用户可能在请求期间换账户/断开，回来时地址已变就丢弃这份结果
+    if (walletStore.address !== asked) return
+    // `_whois === 0` 是「这个地址没绑域名」，不是错误（v1 同判）
+    if (!tokenId || tokenId === 0n) {
+      jnsName.value = null; jnsImage.value = null; jnsImageFailed.value = false
+      return
+    }
+    const uri = await publicClient.readContract({
+      address: JNS_ADDRESS, abi: jnsABI, functionName: 'tokenURI', args: [tokenId],
+    }) as string
+    if (walletStore.address !== asked) return
+    const profile = buildJnsProfile(uri)
+    jnsName.value = profile?.display ?? null
+    jnsImage.value = profile?.image ?? null
+    jnsImageFailed.value = false
+  } catch {
+    if (walletStore.address !== asked) return
+    jnsName.value = null
+    jnsImage.value = null
+    jnsImageFailed.value = false
+  }
+}
 
 type EthProvider = Eip1193Provider & {
   on?: (event: string, handler: (...args: unknown[]) => void) => void
@@ -82,6 +161,9 @@ const handleDisconnect = async () => {
   await walletStore.disconnect()
 }
 
+// 地址变了（连接 / 断开 / 钱包里换账户）就重查 JNS 域名；断开时清空
+watch(() => walletStore.address, (addr) => { void loadJnsName(addr) }, { immediate: true })
+
 // 全局账户监听注销函数（在 setup 顶层同步声明，避免 onMounted 内注册后无法清理）
 let unwatchAccount: (() => void) | undefined
 onUnmounted(() => { unwatchAccount?.() })
@@ -125,18 +207,18 @@ onUnmounted(() => {
                   <router-link to="/" class="logo">
                     <svg width="32" height="32" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
                       <circle cx="256" cy="256" r="256" fill="#EB1727"/>
-                      <path fill="#fefefe" d="M202.4025 130.5h127.195q.2 75-.5 150-5 79.5-82.5 97.5-34.4 6.2-68-3-54.3-18.8-64.5-75.5a133 133 0 0 1-2.5-28h56q3.2 66.9 69 55.5 27-8 33.5-35.5.3-4.3 2-13 .7-49 .5-98a1260 1260 0 0 0-71-1"/>
+                      <path fill="#fefefe" d="M202.4025 130.5h127.195q.2 75-.5 150-5 79.5-82.5 97.5-34.4 6.2-68-3-54.3-18.8-64.5-75.5a133 133 0 0 1-2.5-28h56q3.2 66.9 69 55.5 27-8 33.5-35.5.3-4.3 2-13 .7-49 .5-98a1260 1260 0 0 0-71-1M305.6 226l60 100 60-100"/>
                     </svg>
-                    <span class="logo-text">Jscan <span class="beta-tag">V2 Beta</span></span>
+                    <span class="logo-text"><span class="logo-j">J</span>ouleverse<span class="logo-scan">Scan</span> <span class="beta-tag">V2 Beta</span></span>
                   </router-link>
-                  <nav class="header-nav">
-                    <router-link to="/tools" class="nav-link">工具集</router-link>
-                  </nav>
                 </div>
 
                 <div class="header-right">
-                  <!-- 网络徽标（v1 对等）：链不对时它本身就是切链入口 -->
+                  <!-- 网络徽标（v1 对等）：链不对时它本身就是切链入口。
+                       仅钱包已连接时渲染：没有钱包时它只是个灰色「?」，是纯噪音，
+                       首页状态条已经承担了「网络在线」的信号。 -->
                   <button
+                    v-if="walletStore.isConnected"
                     class="chain-badge"
                     :class="`chain-${badge.kind}`"
                     :title="badgeTitle"
@@ -147,14 +229,45 @@ onUnmounted(() => {
                     <span>{{ chainSwitching ? '切换中…' : badge.label }}</span>
                   </button>
 
-                  <!-- 主题切换 -->
+                  <!-- 钱包连接 -->
+                  <!-- 余额只在地址详情页展示：顶栏两行会把头部撑高，
+                       地址本身已可点进去看余额 -->
+                  <div v-if="walletStore.isConnected" class="wallet-info">
+                    <router-link
+                      :to="`/address/${walletStore.address}`"
+                      class="wallet-address-link"
+                      :title="headerAddressTitle"
+                    >
+                      <img
+                        v-if="showJnsAvatar"
+                        :src="jnsImage as string"
+                        class="wallet-jns-avatar"
+                        :alt="headerAddress.text"
+                        @error="jnsImageFailed = true"
+                      />
+                      <template v-else>{{ headerAddress.text }}</template>
+                    </router-link>
+                    <button @click="handleDisconnect" class="btn-disconnect">断开</button>
+                  </div>
+                  <button
+                    v-else
+                    @click="handleConnect"
+                    :disabled="walletStore.isConnecting"
+                    class="btn-connect"
+                  >
+                    {{ walletStore.isConnecting ? '连接中...' : '🔐 连接钱包' }}
+                  </button>
+
+                  <!-- 主题切换：三态循环 light → dark → system，放在最右侧 -->
                   <button
                     class="btn-theme"
-                    :title="themeStore.isDark ? '切换到浅色' : '切换到暗色'"
-                    @click="themeStore.toggle()"
-                    :aria-label="themeStore.isDark ? '切换到浅色模式' : '切换到暗色模式'"
+                    data-testid="theme-toggle"
+                    :title="themeToggleTitle"
+                    :aria-label="themeToggleTitle"
+                    @click="themeStore.cycle()"
                   >
-                    <svg v-if="themeStore.isDark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <!-- light：太阳 -->
+                    <svg v-if="themeStore.mode === 'light'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                       <circle cx="12" cy="12" r="5"/>
                       <line x1="12" y1="1" x2="12" y2="3"/>
                       <line x1="12" y1="21" x2="12" y2="23"/>
@@ -165,30 +278,16 @@ onUnmounted(() => {
                       <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
                       <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
                     </svg>
-                    <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <!-- dark：月亮 -->
+                    <svg v-else-if="themeStore.mode === 'dark'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                       <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
                     </svg>
-                  </button>
-
-                  <!-- 钱包连接 -->
-                  <div v-if="walletStore.isConnected" class="wallet-info">
-                    <div class="wallet-details">
-                      <router-link :to="`/address/${walletStore.address}`" class="wallet-address-link">
-                        {{ walletStore.formatAddress(walletStore.address) }}
-                      </router-link>
-                      <span class="wallet-balance">
-                        {{ walletStore.formatBalance(walletStore.balance) }} J
-                      </span>
-                    </div>
-                    <button @click="handleDisconnect" class="btn-disconnect">断开</button>
-                  </div>
-                  <button
-                    v-else
-                    @click="handleConnect"
-                    :disabled="walletStore.isConnecting"
-                    class="btn-connect"
-                  >
-                    {{ walletStore.isConnecting ? '连接中...' : '🔐 连接钱包' }}
+                    <!-- system：跟随系统（显示器） -->
+                    <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <rect x="2" y="3" width="20" height="14" rx="2"/>
+                      <line x1="8" y1="21" x2="16" y2="21"/>
+                      <line x1="12" y1="17" x2="12" y2="21"/>
+                    </svg>
                   </button>
                 </div>
               </header>
@@ -228,7 +327,7 @@ onUnmounted(() => {
 .app-header {
   background: var(--jv-bg-surface);
   border-bottom: 1px solid var(--jv-border);
-  padding: 14px 24px;
+  padding: 9px 24px;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -243,46 +342,27 @@ onUnmounted(() => {
 .logo {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   text-decoration: none;
-}
-
-.header-nav {
-  display: flex;
-  align-items: center;
-  margin-left: 20px;
-  padding-left: 20px;
-  border-left: 1px solid var(--jv-border);
-}
-
-.nav-link {
-  font-size: 0.92rem;
-  font-weight: 500;
-  color: var(--jv-text-secondary);
-  text-decoration: none;
-  padding: 6px 12px;
-  border-radius: var(--jv-radius-md);
-  transition: color var(--jv-duration-fast) var(--jv-ease),
-              background var(--jv-duration-fast) var(--jv-ease);
-}
-
-.nav-link:hover {
-  color: var(--jv-brand);
-  background: var(--jv-brand-subtle);
-}
-
-.nav-link.router-link-active {
-  color: var(--jv-brand);
-  font-weight: 600;
 }
 
 .logo svg { flex-shrink: 0; }
 
 .logo-text {
   color: var(--jv-text-primary);
-  font-size: 1.25rem;
+  font-size: 1.15rem;
   font-weight: 700;
   transition: color var(--jv-duration-normal) var(--jv-ease);
+}
+
+.logo-j {
+  color: var(--jv-brand);
+}
+
+.logo-scan {
+  margin-left: 2px;
+  color: var(--jv-brand);
+  font-weight: 500;
 }
 
 .beta-tag {
@@ -388,13 +468,9 @@ onUnmounted(() => {
   gap: 10px;
 }
 
-.wallet-details {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-}
-
 .wallet-address-link {
+  display: inline-flex;
+  align-items: center;
   font-family: var(--n-font-family-mono, 'Courier New', monospace);
   color: var(--jv-text-primary);
   font-weight: 600;
@@ -405,10 +481,15 @@ onUnmounted(() => {
 
 .wallet-address-link:hover { color: var(--jv-link); }
 
-.wallet-balance {
-  color: var(--jv-text-muted);
-  font-size: 0.78rem;
-  font-weight: 500;
+/* JNS NFT 图：本链 tokenURI 的 image 是内联 SVG（viewBox 宽度随域名长度），
+   固定高度 + 宽度自适应，才不会被拉成长条。v1 是 height=14px，这里给 18px
+   以便读清图里的域名。 */
+.wallet-jns-avatar {
+  height: 18px;
+  width: auto;
+  max-width: 190px;
+  display: block;
+  border-radius: 4px;
 }
 
 .btn-connect {
