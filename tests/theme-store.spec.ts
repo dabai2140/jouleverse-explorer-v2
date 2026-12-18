@@ -179,3 +179,52 @@ describe('theme store 销毁清理', () => {
     expect(mql.removeEventListener).toHaveBeenCalledWith('change', handler)
   })
 })
+
+describe('theme store 三态循环（2026-12-17 顶栏按钮改三态）', () => {
+  it('cycle 按 light → dark → system → light 走，并同步 localStorage', async () => {
+    stubMatchMedia(false)
+    const store = createThemeStore('light')
+    await nextTick()
+
+    store.cycle()
+    await nextTick()
+    expect(store.mode).toBe('dark')
+    expect(localStorage.getItem('jv-theme')).toBe('dark')
+
+    store.cycle()
+    await nextTick()
+    expect(store.mode).toBe('system')
+    expect(localStorage.getItem('jv-theme')).toBe('system')
+
+    store.cycle()
+    await nextTick()
+    expect(store.mode).toBe('light')
+    expect(localStorage.getItem('jv-theme')).toBe('light')
+  })
+
+  it('cycle 回到 system 后重新跟随系统（isDark 由系统决定）', async () => {
+    const mql = stubMatchMedia(false)
+    const store = createThemeStore('dark')
+    await nextTick()
+    expect(store.isDark).toBe(true)
+
+    store.cycle() // dark → system
+    await nextTick()
+    expect(store.mode).toBe('system')
+    expect(store.isDark).toBe(false)
+
+    getChangeHandler(mql)({ matches: true })
+    await nextTick()
+    expect(store.isDark).toBe(true)
+  })
+
+  it('未知 mode 值（localStorage 被写脏）时 cycle 不会卡住，退回首档 light', async () => {
+    stubMatchMedia(false)
+    const store = createThemeStore('garbage' as never)
+    await nextTick()
+
+    store.cycle()
+    await nextTick()
+    expect(store.mode).toBe('light')
+  })
+})

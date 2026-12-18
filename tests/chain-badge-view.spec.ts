@@ -15,6 +15,21 @@ import { createRouter, createMemoryHistory } from 'vue-router'
 
 // App.vue 会用到钱包 store（wagmi createConfig 在 import 期就会跑），
 // 这里把整个 store 换成最小桩，避免测试依赖浏览器注入的 provider。
+// 徽标在 2026-12-17 起改为「仅钱包已连接时渲染」，所以用例需要能切换 isConnected。
+// vi.hoisted 让这份桩对象既能在 vi.mock 工厂里引用，也能在用例里直接改。
+const walletMock = vi.hoisted(() => ({
+  isConnected: false,
+  address: null as string | null,
+  balance: null as bigint | null,
+  isConnecting: false,
+  connectionError: '',
+  connect: vi.fn(),
+  disconnect: vi.fn(),
+  restoreConnection: vi.fn(),
+  formatAddress: () => '',
+  formatBalance: () => '0',
+}))
+
 vi.mock('../src/stores/wallet', () => ({
   // App.vue 还 import 了 { config as wagmiConfig } 并传给 watchAccount（PR #104 加入的
   // 全局账户同步）。只桩 useWalletStore 会让 merge 之后整组用例报
@@ -22,18 +37,7 @@ vi.mock('../src/stores/wallet', () => ({
   // 合起来才炸，因为 #104 在 App.vue 里新加了一条对同一模块的具名导入。
   // watchAccount(store) 只需要 config.subscribe(selector, cb) → unsubscribe
   config: { subscribe: () => () => {} },
-  useWalletStore: () => ({
-    isConnected: false,
-    address: null,
-    balance: null,
-    isConnecting: false,
-    connectionError: '',
-    connect: vi.fn(),
-    disconnect: vi.fn(),
-    restoreConnection: vi.fn(),
-    formatAddress: () => '',
-    formatBalance: () => '0',
-  }),
+  useWalletStore: () => walletMock,
 }))
 
 import App from '../src/App.vue'
@@ -92,6 +96,7 @@ function installProvider(chainId: string | null, opts: { onReject?: boolean } = 
 
 beforeEach(() => {
   setActivePinia(createPinia())
+  walletMock.isConnected = false
 })
 
 afterEach(() => {
@@ -101,6 +106,7 @@ afterEach(() => {
 
 describe('顶部网络徽标 — 呈现', () => {
   it('在 Jouleverse 主网时显示网络名，且不可点（网络已正确）', async () => {
+    walletMock.isConnected = true
     installProvider('0xe52')
     const wrapper = await mountApp()
     await flushPromises()
@@ -112,6 +118,7 @@ describe('顶部网络徽标 — 呈现', () => {
   })
 
   it('在别的已知网络（测试网）时显示该网络名，且可点当作切链入口', async () => {
+    walletMock.isConnected = true
     installProvider('0xf30')
     const wrapper = await mountApp()
     await flushPromises()
@@ -123,6 +130,7 @@ describe('顶部网络徽标 — 呈现', () => {
   })
 
   it('在以太坊主网时显示「链 1」而不是裸 1（避免被误读成区块号/余额）', async () => {
+    walletMock.isConnected = true
     installProvider('0x1')
     const wrapper = await mountApp()
     await flushPromises()
@@ -132,7 +140,16 @@ describe('顶部网络徽标 — 呈现', () => {
     expect(badge.classes()).toContain('chain-unknown')
   })
 
-  it('钱包未注入时显示 ?，不可点（没有 provider 可切）', async () => {
+  it('钱包未连接时不渲染徽标（没钱包时的灰 ? 只是噪音）', async () => {
+    installProvider('0xe52')
+    const wrapper = await mountApp()
+    await flushPromises()
+
+    expect(wrapper.find('.chain-badge').exists()).toBe(false)
+  })
+
+  it('钱包已连接但拿不到 chainId 时显示 ?，不可点（没有可用的网络信息）', async () => {
+    walletMock.isConnected = true
     const wrapper = await mountApp()
     await flushPromises()
 
@@ -144,6 +161,7 @@ describe('顶部网络徽标 — 呈现', () => {
 
   // 探测失败不能变成「网络错误」红条：钱包锁着时 eth_chainId 会抛错。
   it('eth_chainId 抛错时退回 ?，不往页面上抛错误', async () => {
+    walletMock.isConnected = true
     installProvider('0xe52', { onReject: true })
     const wrapper = await mountApp()
     await flushPromises()
@@ -155,6 +173,7 @@ describe('顶部网络徽标 — 呈现', () => {
 
 describe('顶部网络徽标 — 联动', () => {
   it('挂载时监听 chainChanged，卸载时注销（避免内存泄漏与重复触发）', async () => {
+    walletMock.isConnected = true
     const eth = installProvider('0xe52')
     const wrapper = await mountApp()
     await flushPromises()
@@ -165,6 +184,7 @@ describe('顶部网络徽标 — 联动', () => {
   })
 
   it('用户在钱包里切链 → 徽标跟着变（显示旧网络比不显示更糟）', async () => {
+    walletMock.isConnected = true
     const eth = installProvider('0xe52')
     const wrapper = await mountApp()
     await flushPromises()
@@ -177,6 +197,7 @@ describe('顶部网络徽标 — 联动', () => {
   })
 
   it('chainChanged 传来无法解析的值 → 退回 ?，不会把旧网络名留在页面上', async () => {
+    walletMock.isConnected = true
     const eth = installProvider('0xe52')
     const wrapper = await mountApp()
     await flushPromises()
@@ -187,6 +208,7 @@ describe('顶部网络徽标 — 联动', () => {
   })
 
   it('网络已正确时点徽标不发任何钱包请求（disabled 不该有副作用）', async () => {
+    walletMock.isConnected = true
     const eth = installProvider('0xe52')
     const wrapper = await mountApp()
     await flushPromises()
