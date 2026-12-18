@@ -43,3 +43,9 @@ export function checkChecklistTable(
   markdown: string,
   manifest: unknown,
 ): { errors: string[] }
+export interface LastVerified { date?: string; v2Commit?: string; note?: string }
+export function readGitBehind(commit: string | undefined, cwd?: string): number | null
+export function lastVerifiedNotice(
+  lastVerified: LastVerified | undefined,
+  options: { behind?: number | null },
+): string | null

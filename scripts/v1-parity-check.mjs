@@ -34,6 +34,7 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { spawnSync } from 'node:child_process'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 export const ROOT = join(__dirname, '..')
@@ -390,6 +391,36 @@ export function buildSnapshot(v1Repo) {
   }
 }
 
+/**
+ * 清单「复核时点」落后主线多少 commit（2026-12-17 补）。
+ *
+ * 为什么要报：lastVerified.v2Commit 是手写的，11-19 记过这个隐患 ——
+ * 复核停在旧 commit 时，未打勾项不能照抄旧结论。12-15 复核是 6446daa，
+ * 之后主线又走了 20+ 个 commit，没人会主动回头看这个字段。
+ *
+ * 判据刻意宽松：**只提示、不判失败**。清单落后是事实状态而非门禁错误
+ * （切没切由 missing/partial 判定）；而且 CI 的 checkout 默认 fetch-depth=1
+ * 拿不到历史，那里必须静默跳过而不是报错。
+ */
+export function readGitBehind(commit, cwd = ROOT) {
+  if (!commit) return null
+  const run = args => spawnSync('git', args, { cwd, encoding: 'utf8' })
+  const exists = run(['cat-file', '-e', `${commit}^{commit}`])
+  if (exists.status !== 0) return null
+  const count = run(['rev-list', '--count', `${commit}..HEAD`])
+  if (count.status !== 0) return null
+  const n = Number(count.stdout.trim())
+  return Number.isFinite(n) ? n : null
+}
+
+export function lastVerifiedNotice(lastVerified, { behind } = {}) {
+  const commit = lastVerified?.v2Commit
+  if (!commit || typeof behind !== 'number' || behind <= 0) return null
+  const date = lastVerified?.date ? `（${lastVerified.date}）` : ''
+  return `⚠️  stale：对等清单的 lastVerified 停在 ${commit}${date}，主线已前进 ${behind} 个 commit `
+    + '—— 未打勾项请重读代码复核，不要照抄旧结论'
+}
+
 function main() {
   const args = process.argv.slice(2)
   const v1Repo = defaultV1Repo()
@@ -471,6 +502,11 @@ function main() {
   for (const hint of staleHints) {
     console.log(`⚠️  stale：${hint} 的路由已存在，清单仍标记 missing —— 请核对并翻转状态`)
   }
+
+  const staleness = lastVerifiedNotice(manifest.lastVerified, {
+    behind: readGitBehind(manifest.lastVerified?.v2Commit),
+  })
+  if (staleness) console.log(staleness)
 
   if (errors.length) {
     console.error(`\n❌ v1 对等清单校验失败（${errors.length} 项）：`)
