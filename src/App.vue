@@ -13,6 +13,7 @@ import { useThemeStore } from './stores/theme'
 import { describeChain, chainBadgeTitle, type ChainBadge } from './utils/chain-label'
 import { switchOrAddChain, outcomeMessage, type Eip1193Provider } from './utils/add-chain'
 import { headerAddressLabel } from './utils/header-address'
+import { buildJnsProfile } from './utils/jns-profile'
 import { publicClient } from './config/client'
 import { JNS_ADDRESS, jnsABI } from './contracts/jns'
 
@@ -47,6 +48,15 @@ const chainSwitching = ref(false)
  * 域名要读链，所以单独一个 ref；读不到就退回 B32，不影响地址可点可看。
  */
 const jnsName = ref<string | null>(null)
+/**
+ * JNS NFT 的图（`tokenURI` 里的 `image`，本链全部是内联 SVG）。
+ * v1 顶栏就是这么干的（`index.html:177` 直接 `<img src="jns_info.image">`），
+ * 而这张 SVG 本身就写着域名，所以图在的时候优先显示图，文字退居 alt/title。
+ */
+const jnsImage = ref<string | null>(null)
+/** 图加载失败（比如哪天 image 字段坏了）→ 退回文字，不留一块空白 */
+const jnsImageFailed = ref(false)
+const showJnsAvatar = computed(() => !!jnsImage.value && !jnsImageFailed.value)
 const headerAddress = computed(() =>
   headerAddressLabel(walletStore.address, jnsName.value)
 )
@@ -58,20 +68,41 @@ const headerAddressTitle = computed(() => {
     : `${l.full}（当前显示 B32 形式）`
 })
 
+/**
+ * v1 的 `getAddressJNS()` 对等：`_whois(address)` → tokenId → `tokenURI` → metadata。
+ *
+ * 为什么不用 `addr2name`：那只给域名（纯文本）。v1 顶栏显示的是
+ * `jns_info.image`——也就是这个 NFT 自己的图，只有当 tokenURI 读得到时才拿得到。
+ * 两条链路都是 2 次 RPC（旧的 addr2name 1 次 + 缺图），所以没有取舍代价。
+ */
 const loadJnsName = async (address: string | null) => {
-  if (!address) { jnsName.value = null; return }
+  if (!address) { jnsName.value = null; jnsImage.value = null; jnsImageFailed.value = false; return }
   const asked = address
   try {
-    const name = await publicClient.readContract({
-      address: JNS_ADDRESS, abi: jnsABI, functionName: 'addr2name',
+    const tokenId = await publicClient.readContract({
+      address: JNS_ADDRESS, abi: jnsABI, functionName: '_whois',
       args: [asked as `0x${string}`],
-    }) as string
+    }) as bigint
     // 用户可能在请求期间换账户/断开，回来时地址已变就丢弃这份结果
     if (walletStore.address !== asked) return
-    jnsName.value = name || null
+    // `_whois === 0` 是「这个地址没绑域名」，不是错误（v1 同判）
+    if (!tokenId || tokenId === 0n) {
+      jnsName.value = null; jnsImage.value = null; jnsImageFailed.value = false
+      return
+    }
+    const uri = await publicClient.readContract({
+      address: JNS_ADDRESS, abi: jnsABI, functionName: 'tokenURI', args: [tokenId],
+    }) as string
+    if (walletStore.address !== asked) return
+    const profile = buildJnsProfile(uri)
+    jnsName.value = profile?.display ?? null
+    jnsImage.value = profile?.image ?? null
+    jnsImageFailed.value = false
   } catch {
     if (walletStore.address !== asked) return
     jnsName.value = null
+    jnsImage.value = null
+    jnsImageFailed.value = false
   }
 }
 
@@ -207,7 +238,14 @@ onUnmounted(() => {
                       class="wallet-address-link"
                       :title="headerAddressTitle"
                     >
-                      {{ headerAddress.text }}
+                      <img
+                        v-if="showJnsAvatar"
+                        :src="jnsImage as string"
+                        class="wallet-jns-avatar"
+                        :alt="headerAddress.text"
+                        @error="jnsImageFailed = true"
+                      />
+                      <template v-else>{{ headerAddress.text }}</template>
                     </router-link>
                     <button @click="handleDisconnect" class="btn-disconnect">断开</button>
                   </div>
@@ -431,6 +469,8 @@ onUnmounted(() => {
 }
 
 .wallet-address-link {
+  display: inline-flex;
+  align-items: center;
   font-family: var(--n-font-family-mono, 'Courier New', monospace);
   color: var(--jv-text-primary);
   font-weight: 600;
@@ -440,6 +480,17 @@ onUnmounted(() => {
 }
 
 .wallet-address-link:hover { color: var(--jv-link); }
+
+/* JNS NFT 图：本链 tokenURI 的 image 是内联 SVG（viewBox 宽度随域名长度），
+   固定高度 + 宽度自适应，才不会被拉成长条。v1 是 height=14px，这里给 18px
+   以便读清图里的域名。 */
+.wallet-jns-avatar {
+  height: 18px;
+  width: auto;
+  max-width: 190px;
+  display: block;
+  border-radius: 4px;
+}
 
 .btn-connect {
   background: var(--jv-brand);
