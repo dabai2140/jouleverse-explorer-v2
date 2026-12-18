@@ -12,10 +12,8 @@ import { useWalletStore, config as wagmiConfig } from './stores/wallet'
 import { useThemeStore } from './stores/theme'
 import { describeChain, chainBadgeTitle, type ChainBadge } from './utils/chain-label'
 import { switchOrAddChain, outcomeMessage, type Eip1193Provider } from './utils/add-chain'
-import { headerDisplay } from './utils/header-address'
+import { headerAddressLabel } from './utils/header-address'
 import { buildJnsProfile } from './utils/jns-profile'
-import { JVCORE_ADDRESS, jvcoreABI } from './contracts/jvcore'
-import { parseTokenURI } from './utils/nftMetadata'
 import { publicClient } from './config/client'
 import { JNS_ADDRESS, jnsABI } from './contracts/jns'
 
@@ -46,74 +44,29 @@ const themeToggleTitle = computed(() => {
 const chainSwitching = ref(false)
 
 /**
- * 顶栏地址文本与图：Core ID 图 > JNS 图 > JNS 域名 > B32 > hex
- * （见 utils/header-address.ts）。
- * 这些都要读链，所以分别存 ref；读不到就逐级退回，不影响地址可点可看。
+ * 顶栏地址文本：JNS 域名 > B32 > hex（见 utils/header-address.ts）。
+ * 域名要读链，所以单独一个 ref；读不到就退回 B32，不影响地址可点可看。
  */
 const jnsName = ref<string | null>(null)
-/** JNS NFT 的图（`tokenURI` 里的 `image`，本链全部是内联 SVG）。 */
-const jnsImage = ref<string | null>(null)
 /**
- * Core ID（JVCore NFT）：教链 2026-12-18 要求「拥有 Core ID 的地址
- * 优先展示 CoreID NFT 图片」，优先级排在 JNS 之前。
+ * JNS NFT 的图（`tokenURI` 里的 `image`，本链全部是内联 SVG）。
+ * v1 顶栏就是这么干的（`index.html:177` 直接 `<img src="jns_info.image">`），
+ * 而这张 SVG 本身就写着域名，所以图在的时候优先显示图，文字退居 alt/title。
  */
-const coreTokenId = ref<bigint | null>(null)
-const coreImage = ref<string | null>(null)
+const jnsImage = ref<string | null>(null)
 /** 图加载失败（比如哪天 image 字段坏了）→ 退回文字，不留一块空白 */
-const avatarFailed = ref(false)
-const header = computed(() => headerDisplay({
-  address: walletStore.address,
-  coreTokenId: coreTokenId.value,
-  coreImage: coreImage.value,
-  jnsName: jnsName.value,
-  jnsImage: jnsImage.value,
-}))
-const headerAvatar = computed(() => (avatarFailed.value ? null : header.value.image))
+const jnsImageFailed = ref(false)
+const showJnsAvatar = computed(() => !!jnsImage.value && !jnsImageFailed.value)
+const headerAddress = computed(() =>
+  headerAddressLabel(walletStore.address, jnsName.value)
+)
 const headerAddressTitle = computed(() => {
-  const l = header.value
+  const l = headerAddress.value
   if (!l.full) return ''
-  if (l.kind === 'core') return `${l.text}（${l.full}）`
   return l.kind === 'jns'
     ? `${l.text}（${l.full}）`
     : `${l.full}（当前显示 B32 形式）`
 })
-
-/**
- * Core ID 读数：`balanceOf(address)` → 有则 `tokenOfOwnerByIndex(address, 0)` → `tokenURI`。
- * 一个人一般 0~1 个 Core ID（地址详情页的上限是 10），顶栏只拿第一个。
- */
-const loadCoreId = async (address: string | null) => {
-  if (!address) { coreTokenId.value = null; coreImage.value = null; return }
-  const asked = address
-  try {
-    const balance = await publicClient.readContract({
-      address: JVCORE_ADDRESS, abi: jvcoreABI, functionName: 'balanceOf',
-      args: [asked as `0x${string}`],
-    }) as bigint
-    // 用户可能在请求期间换账户/断开，回来时地址已变就丢弃这份结果
-    if (walletStore.address !== asked) return
-    if (!balance || balance === 0n) { coreTokenId.value = null; coreImage.value = null; return }
-
-    const tokenId = await publicClient.readContract({
-      address: JVCORE_ADDRESS, abi: jvcoreABI, functionName: 'tokenOfOwnerByIndex',
-      args: [asked as `0x${string}`, 0n],
-    }) as bigint
-    if (walletStore.address !== asked) return
-
-    const uri = await publicClient.readContract({
-      address: JVCORE_ADDRESS, abi: jvcoreABI, functionName: 'tokenURI', args: [tokenId],
-    }) as string
-    if (walletStore.address !== asked) return
-    const meta = parseTokenURI(uri)
-    coreTokenId.value = tokenId
-    coreImage.value = meta?.image ?? null
-    avatarFailed.value = false
-  } catch {
-    if (walletStore.address !== asked) return
-    coreTokenId.value = null
-    coreImage.value = null
-  }
-}
 
 /**
  * v1 的 `getAddressJNS()` 对等：`_whois(address)` → tokenId → `tokenURI` → metadata。
@@ -123,7 +76,7 @@ const loadCoreId = async (address: string | null) => {
  * 两条链路都是 2 次 RPC（旧的 addr2name 1 次 + 缺图），所以没有取舍代价。
  */
 const loadJnsName = async (address: string | null) => {
-  if (!address) { jnsName.value = null; jnsImage.value = null; return }
+  if (!address) { jnsName.value = null; jnsImage.value = null; jnsImageFailed.value = false; return }
   const asked = address
   try {
     const tokenId = await publicClient.readContract({
@@ -134,7 +87,7 @@ const loadJnsName = async (address: string | null) => {
     if (walletStore.address !== asked) return
     // `_whois === 0` 是「这个地址没绑域名」，不是错误（v1 同判）
     if (!tokenId || tokenId === 0n) {
-      jnsName.value = null; jnsImage.value = null
+      jnsName.value = null; jnsImage.value = null; jnsImageFailed.value = false
       return
     }
     const uri = await publicClient.readContract({
@@ -144,11 +97,12 @@ const loadJnsName = async (address: string | null) => {
     const profile = buildJnsProfile(uri)
     jnsName.value = profile?.display ?? null
     jnsImage.value = profile?.image ?? null
-    avatarFailed.value = false
+    jnsImageFailed.value = false
   } catch {
     if (walletStore.address !== asked) return
     jnsName.value = null
     jnsImage.value = null
+    jnsImageFailed.value = false
   }
 }
 
@@ -207,12 +161,8 @@ const handleDisconnect = async () => {
   await walletStore.disconnect()
 }
 
-// 地址变了（连接 / 断开 / 钱包里换账户）就重查 Core ID + JNS 域名；断开时清空
-watch(() => walletStore.address, (addr) => {
-  avatarFailed.value = false
-  void loadCoreId(addr)
-  void loadJnsName(addr)
-}, { immediate: true })
+// 地址变了（连接 / 断开 / 钱包里换账户）就重查 JNS 域名；断开时清空
+watch(() => walletStore.address, (addr) => { void loadJnsName(addr) }, { immediate: true })
 
 // 全局账户监听注销函数（在 setup 顶层同步声明，避免 onMounted 内注册后无法清理）
 let unwatchAccount: (() => void) | undefined
@@ -289,13 +239,13 @@ onUnmounted(() => {
                       :title="headerAddressTitle"
                     >
                       <img
-                        v-if="headerAvatar"
-                        :src="headerAvatar"
+                        v-if="showJnsAvatar"
+                        :src="jnsImage as string"
                         class="wallet-jns-avatar"
-                        :alt="header.text"
-                        @error="avatarFailed = true"
+                        :alt="headerAddress.text"
+                        @error="jnsImageFailed = true"
                       />
-                      <template v-else>{{ header.text }}</template>
+                      <template v-else>{{ headerAddress.text }}</template>
                     </router-link>
                     <button @click="handleDisconnect" class="btn-disconnect">断开</button>
                   </div>
