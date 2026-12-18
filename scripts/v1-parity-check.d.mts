@@ -41,5 +41,5 @@ export function renderMarkdownTable(manifest: ParityManifest): string
 export function extractChecklistSection(markdown: string): string | null
 export function checkChecklistTable(
   markdown: string,
-  manifest: Pick<ParityManifest, 'routes' | 'staticTools'>,
+  manifest: unknown,
 ): { errors: string[] }
