@@ -188,7 +188,7 @@
 | 批次 | 内容 | 预估 | 状态 |
 |---|---|---|---|
 | **P5-1 浏览基础对等** | ~~首页 Free/Reserved Energy 四宫格~~（⛔ 撤销，见下）、一键添加主网（EIP-3085）、全局搜索补全（五类输入 + 帮助弹层）、区块详情（确认数 + extraData + 交易输入数据 + **区块哈希入参**）、交易详情（区块哈希 + **ABI 解码切换** + 地址标签 + gasPrice 双单位） | 1.5–2 天 | ✅ 完成（#96 / #99 合入；12-09 复核补记地址页标签） |
-| **P5-2 地址页对等** | 资产面板补 Planet / FlyingJ / JNSDAO V（含 npub）/ CryptoJunks 墙；「新手加油 0.005 J」；WJ 发送与 JNS 转移支持 `.j` 解析 | 1.5–2 天 | ✅ 完成（`CoreAssetsPanel.vue` + `utils/newbie-gas.ts` + `utils/recipient-resolve.ts`，11-23 起） |
+| **P5-2 地址页对等** | 资产面板补 Planet / FlyingJ / JNSDAO V（含 npub **展示 + register 登记**）/ CryptoJunks 墙；「新手加油 0.005 J」；WJ 发送与 JNS 转移支持 `.j` 解析 | 1.5–2 天 | ✅ 完成（`CoreAssetsPanel.vue` + `utils/newbie-gas.ts` + `utils/recipient-resolve.ts`，11-23 起；**npub 写入口 12-21 补齐**） |
 | **P5-3 JNS 对等** | `/#/did/:name` DID 页；打赏 endorse（1/2/5/10 + 手动 ≤100 WJ）；owner-only mint 入口 | 1–1.5 天 | ✅ 完成（`DidProfile.vue` / `JnsEndorse.vue` / `JnsMintPanel.vue`，11-24 起） |
 | **P5-4 CryptoJunks** | 全量浏览页：supply 状态 / 分页（100 一页）/ 铭文墙 / 标注说明 / 静态统计表 | 1–1.5 天 | ✅ 完成（`views/CryptoJunks.vue` + 3 条路由，见 §一 #36） |
 | **P5-5 链上红包** | 创建（总额 ≤2000 WJ、≤500 个、WJ 授权）+ 红包信息 + 抢（幸运数字 + JTI 资格）+ 复制 | 1.5–2 天 | ✅ 完成（`views/RedPacket.vue` + `composables/useRedPacket.ts`，见 §一 #39） |
@@ -226,6 +226,19 @@
 > **对等判据必须落在「用户能看到的那个视图」上，落在 util 上会系统性高估或低估。**
 
 **每批硬性门禁**：`npm run build` EXIT 0（非 `vue-tsc --noEmit`）/ `npm test` 全绿 / `check-feature-roadmap.ts` 通过 / 新增纯逻辑配 spec 且做反向验证 / 真实链验证记录进 PR / 有 UI 改动做双主题验证。
+
+**P5-2 的 npub 只做了一半（2026-12-21 补）**：
+
+对等清单 §2.3·D 那行写的是「JNSDAO V（含 npub 生成 + register 按钮）」，而 v2 到 12-20 只把
+徽章里的 `hex` 用 bech32 编成 npub **显示**，没有 v1 `addressInfo.html:100` 那个按钮的写入口
+（`addressInfoController.js:66-107`：prompt → bech32 解回 bytes32 → `register(bytes32)`）。
+合约侧 `register()` 走 `mint_or_update`，**首次调用顺带 mint 一枚徽章**——所以入口必须在徽章区之外，
+放进「已持有才显示」的区块等于「要先有徽章才能登记」，恰好挡住唯一需要它的人。
+
+补齐内容：`utils/npub.ts` 加 `npubToHex`（三条硬校验：前缀必须 npub、payload 恰好 32 字节、
+结果小写）；`contracts/jnsdaov.ts` 加 `register` ABI；`CoreAssetsPanel.vue` 加登记区
+（仅「被查看地址 == 已连接钱包」时显示）；`t()` 新增 10 个 key；`tests/jnsdaov-register.spec.ts` 16 条
++ `tests/npub.spec.ts` 14→37 条。
 
 **明确不在对等范围**（避免误解「100%」）：SEO/SSR（v1 本身是 hash 静态站）、技术栈复刻（Angular 1.x / Bower / Bootstrap 3）、`:8503`/`:8505` 遗留端点、v1 中被注释掉的历史代码路径。
 **保留 v1 边界不放宽**：JNS mint 仅 owner 可见、红包 2000 WJ / 500 个、WJ 发送 ≤2000 WJ、打赏 0<x≤100 WJ。

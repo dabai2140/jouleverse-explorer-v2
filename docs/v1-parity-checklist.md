@@ -101,7 +101,7 @@
 
 | 能力 | v1 实现 | v2 现状 |
 |---|---|---|
-| 全局搜索框 | `index.html:378-411 processRequest()`。**实际支持的输入（按代码顺序判定）**：`.j` 域名 → `j3…` JVA/B32 → **40 位 hex 地址** → 64 位（**注意：只会进 tx 分支**，见下方警告）→ 正整数区块号；不匹配则弹帮助弹层 | 🟡 `Home.vue:handleSearch` 只识别 区块号 / `.j` / 66 位 tx / hex+JVA；**40 位 hex 会被当区块号**、无帮助提示 |
+| 全局搜索框 | `index.html:378-411 processRequest()`。**实际支持的输入（按代码顺序判定）**：`.j` 域名 → `j3…` JVA/B32 → **40 位 hex 地址** → 64 位（**注意：只会进 tx 分支**，见下方警告）→ 正整数区块号；不匹配则弹帮助弹层 | ✅ `Home.vue` + `utils/search-resolve.ts`（PR #95，30 条用例）：五类输入全部识别（`.j` / `j3…` / 40 位 hex / 66 位 tx / 区块号），无法识别时弹帮助面板列 5 类示例；修掉了「40 位全数字地址被 `^\d+$` 抢走当区块号」与「静默 push 到 /block/<乱码>」两个真 bug |
 
 > ⚠️ **2026-11-18 核实纠错——v1 的「区块哈希搜索」是死代码，不是功能。**
 > 初稿把「区块哈希」列为 v1 能力，并据此给 v2 记了缺口。逐行读 `processRequest()` 后发现：
@@ -124,7 +124,7 @@
 | 地址标签（`address2tag`） | `deployments.js:getAddressTag()`，区块/交易/地址三页都用 | ✅ 三页齐（2026-12-09，PR #114）：`BlockDetail` 本地映射、`TransactionDetail` 与 `AddressDetail` 用 `components/AddressWithLabel.vue`。地址页此前漏接，补上并加接线门禁 |
 | 地址格式三态展示（JVA/B32/HEX） | 地址页顶部同屏展示 | ✅ `AddressDetail.vue` 已做且更好（可切换 + 可选中） |
 | JNS 反查（地址 → 域名） | `getAddressNS()` | ✅ `jvaddress` + `AddressDetail` 主域名展示 |
-| 合约源码展示 + 一致性验证 | `addressInfoController.js` + `contractVerificationService.js` + `scripts/workers/solcWorker.js`（Web Worker 编译 + 去元数据比对 + 相似度） | ❌ 无（`ContractDeployment.vue` 只做代码摘要比对，**不是**源码编译验证） |
+| 合约源码展示 + 一致性验证 | `addressInfoController.js` + `contractVerificationService.js` + `scripts/workers/solcWorker.js`（Web Worker 编译 + 去元数据比对 + 相似度） | ✅ `components/ContractSourceSection.vue` + `ContractSourceVerify.vue` + `utils/solc-compile.ts` + `solc.worker.ts`（P5-7，2026-11-30；地址页 216 行接线，实测 18/18 合约可复现 `exactMatch`）。`ContractDeployment.vue` 的代码摘要比对仍在，但不是这条能力的替代 |
 
 ### 2.3 v1 各页面字段级清单（用于逐项打勾）
 
@@ -157,7 +157,16 @@
 
 字段：区块哈希（可点自身）、区块高度、上一区块、时间戳（含本地串）、难度、尺寸、燃料上限、**确认数**、燃料消耗量、**附加数据 extraData**（含 `hex2a` 转文本）；下方交易列表含 从/至（带标签）/ 燃料消耗量 / 传输能量 / 输入数据。
 
-v2 缺：确认数、extraData、交易列表里的「输入数据」与「gas（桶）」口径。
+~~v2 缺：确认数、extraData、交易列表里的「输入数据」与「gas（桶）」口径。~~
+
+> ✅ **2026-12-21 复核：以上四项均已实现**（#93 / #99，2026-11-20 前后合入）。
+> 确认数 = `BlockDetail.vue` 的 `confirmations`（`confirmationCount(latest, number)`，
+> 最新块读失败时降级 0，不拖垮页面）；extraData = `decodeHexToText` 给出「解读：」文本，
+> 二进制不可读时只说字节数、不吐乱码；交易列表的输入数据 = `hasInputData(tx.input)` 门控的
+> `.tx-input` 区块；gas 口径 = 每笔显示「Gas 限制」。
+> **唯一的差异是单位词**：v1 把 gas 写作「N 桶」，v2 写「Gas 限制 N」。
+> 这属于「呈现层 v2 更准」的范畴（「桶」对用户没有任何可换算的含义），
+> 按 §一·1.3 第 6 条**不向 v1 回退**。
 
 #### C. 交易详情 `transactionInfos.html`（104 行）
 
@@ -177,17 +186,23 @@ v2 缺：确认数、extraData、交易列表里的「输入数据」与「gas�
 
 | 区块 | 内容 | v2 现状 |
 |---|---|---|
-| 头部 | JNS 头像 + description +「查看该 DID 数字身份资料」链接 | 🟡 有域名，无 DID 链接（DID 页也没了） |
-| 格式 | JVA / B32 / HEX / DID（含 Core ID 头像） | 🟡 DID 行缺失 |
-| 能量余额 | J + wei 双单位；**「新手加油 0.005 J」**按钮（余额 0 且有 JTI2 时出现，走 `withdrawTo` 且跳过余额校验） | ❌ 无新手加油 |
-| 数字资产 | WJ 余额 + unwrap / send 按钮（**send 支持 `.j` 域名解析**） | 🟡 有 WJ 操作，但**接收地址不支持 `.j`** |
-| 藏品和徽章 | Planet / JTI(v2)（含认证编号+日期）/ FlyingJ / CryptoJunks / JNS / **JNSVote POAP** / **JNSDAO V**（含 npub 生成 + register 按钮） | ❌ Planet、FlyingJ、JNSDAO V、npub 均缺（`core-assets.ts` 实为 **7 类**：Joule / WJ / JNS / POP 徽章 / Core ID / JTI / JNSVote 徽章——初稿写「6 类」是数错了） |
+| 头部 | JNS 头像 + description +「查看该 DID 数字身份资料」链接 | ✅ `AddressDetail.vue` 的 `.jns-identity`：头像 + 域名 + 「查看该DID数字身份的资料」→ `/did/:name`（`jnsProfile.didPath`）|
+| 格式 | JVA / B32 / HEX / DID（含 Core ID 头像） | ✅ 行内可切三格式（HEX/B32/JVA，`inputFormat`）+ 底部全格式列表；DID 身份条在头部独立呈现（不是第四行格式，判据按「用户看得到」这一条）。⚠️ 缺 **Core ID 头像行**：v1 在同一行还给 `🆔J{id}`，v2 的 Core ID 在下方自己的卡片（`CoreIdSection`），未在此行重复 |
+| 能量余额 | J + wei 双单位；**「新手加油 0.005 J」**按钮（余额 0 且有 JTI2 时出现，走 `withdrawTo` 且跳过余额校验） | ✅ 新手加油（P5-2，`utils/newbie-gas.ts` + `AddressDetail.vue` 的 `.newbie-gas`）；wei 那档按 §一·1.3 第 6 条不回退（见 `docs/v1-v2-dualrun-20261216.md` §三 的 3 项不回退表）|
+| 数字资产 | WJ 余额 + unwrap / send 按钮（**send 支持 `.j` 域名解析**） | ✅ `WJOperations.vue` 两处（unwrap / send）都走 `resolveRecipient`（`utils/recipient-resolve.ts`，2026-11-22）；顺带补了 v1 的数量边界 |
+| 藏品和徽章 | Planet / JTI(v2)（含认证编号+日期）/ FlyingJ / CryptoJunks / JNS / **JNSVote POAP** / **JNSDAO V**（含 npub 生成 + register 按钮） | ✅ **11 类**（`config/core-assets.ts`：joule / wj / jns / popbadge / coreid / jti / jnsvote / planet / flyingj / jnsdaov / cryptojunks）；npub 展示 + **register 登记入口**（2026-12-21 双补，`CoreAssetsPanel.vue` + `utils/npub.ts` 的 `npubToHex`）|
 | Core ID | 逐个列 `#id` + 头像 | ✅ |
 | Core 链上签到 | POP 徽章按月墙（失效置灰） | ✅（且带分批保护） |
-| CryptoJunks 墙 | 64px 像素图 + 金标/灰标 + 稀有度 👑💎🌟 + 跳详情 | ❌ 无 |
+| CryptoJunks 墙 | 64px 像素图 + 金标/灰标 + 稀有度 👑💎🌟 + 跳详情 | ✅ `components/CryptoJunksWall.vue`（2026-11-23，`CoreAssetsPanel` 在 `junkTotal > 0` 时渲染）|
 | JNS 墙 | 头像 + `#id` + 跳域名页 | ✅（更细，含分页加载） |
-| 合约源码区 | 部署信息（tag/network/src/key）+ 源码高亮 + 复制/下载 | ❌ 无 |
-| 合约一致性验证 | 编译 → 去元数据比对 → 相似度/编译版本/optimizer/evmVersion/构造参数/字节码长度/对比预览 | ❌ 无 |
+| 合约源码区 | 部署信息（tag/network/src/key）+ 源码高亮 + 复制/下载 | ✅ `components/ContractSourceSection.vue`（2026-11-30，地址页第 216 行接线）|
+| 合约一致性验证 | 编译 → 去元数据比对 → 相似度/编译版本/optimizer/evmVersion/构造参数/字节码长度/对比预览 | ✅ 同上，`ContractSourceSection` 内嵌 `ContractSourceVerify`（solc Web Worker，实测 18/18 可复现）|
+
+> ⚠️ **2026-12-21 复核说明（同 12-09 那次的教训）**：上面 D 段 8 行里有 **7 行**写着 11 月的 ❌/🟡
+> （无新手加油 / 不支持 `.j` / Planet-FlyingJ-JNSDAO V 全缺 / 无 CryptoJunks 墙 / 无源码区 / 无一致性验证），
+> 而代码在 11-23 ~ 11-30 就陆续合入了。原因与前次相同：**判据写在了 util 上，没有回到视图核**。
+> 这次逐项点开 `AddressDetail.vue` 的接线位置复核后才改判；唯三仍不等的写在上面那行
+> （能量 wei 档 ★不回退、gas 用词 ★不回退、Core ID 头像未在格式行重复）。
 
 #### E. JNS 域名页 `jnsInfo.html`（197 行）
 
@@ -196,10 +211,10 @@ v2 缺：确认数、extraData、交易列表里的「输入数据」与「gas�
 | 概要（合约地址 / NFT 编号 / 图案 / 持有者 / 绑定地址） | ✅ | ✅ |
 | DID 链接（绑定后 `/#/did/:name`） | ✅ | ✅（2026-11-24）|
 | 绑定 / 解绑 | ✅ | ✅ |
-| **赠予（give）** | ✅ 支持 `.j` 目标解析，二次确认弹窗 | 🟡 有「转移域名」，但**只支持地址，不支持 `.j`** |
+| **赠予（give）** | ✅ 支持 `.j` 目标解析，二次确认弹窗 | ✅ 「转移域名」走 `resolveRecipient`（`utils/recipient-resolve.ts`，2026-11-22）—— `.j` 与地址均可；无 v1 那个二次确认弹窗（v2 先解析再显示目标地址，见下注）|
 | **打赏（endorse）** | ✅ 1/2/5/10 WJ 快选 + 手动（0<x≤100），转 WJ 到绑定地址 | ✅ `JnsEndorse.vue`（2026-11-24）|
-| owner-only **mint** | ✅ 合约 owner 才显示 🔨 | ⏸ 原判「暂不实现（合约 owner-only）」，**但 UI 对等要求保留入口**（见 §四 P5-11） |
-| 错误提示（名称格式、`GM.j`/`Nana.j` 大小写例外） | ✅ | 🟡 部分 |
+| owner-only **mint** | ✅ 合约 owner 才显示 🔨 | ✅ `components/JnsMintPanel.vue`（2026-11-24；显示条件 = 域名不存在 + 本链 + 本人是 owner，未放开公开注册）|
+| 错误提示（名称格式、`GM.j`/`Nana.j` 大小写例外） | ✅ | ✅ 格式校验 `validateMintName`（`.j` 结尾 + 字符集）；大小写例外 `normalizeJnsId`（2026-12-15 实测修：`GM`/`Nana` 回退大写，`WJ.TV`/`DC`/`MC`/`Bybit`/`Trader` 五个有小写孪生的**绝不互转**）|
 
 #### F. CryptoJunks `junksInfo.html`（108 行）
 
@@ -225,14 +240,14 @@ v2 缺：确认数、extraData、交易列表里的「输入数据」与「gas�
 
 | 工具 | v1 能力 | v2 现状 |
 |---|---|---|
-| `core/index.html`（1286 行） | 读/写函数表单；**主控台 console**；**事件订阅面板**（`allEvents`，可按「最近 N 块」或「从块号」拉取 + WS 实时）。启用中的合约：JVCore签到 / 创世金库 / Timelock核心 / **节点PoS** / **投票权PoS** / WJ | 🟡 v2 有 12 合约读写表单 + 交易回执事件数，**缺事件查询/订阅面板**，**缺 2 个启用中的合约**（`节点PoS` `0xDb11…3646`、`投票权PoS` `0xB17b…8dC3`，两者 ABI 均为 `abi_multisig`，是持有 PoS 的多签钱包） |
-| `contractx/index.html`（1380 行） | 同上 + **任意 ABI 粘贴交互 / calldata 生成**。启用中：Planet / **JTI2Config** / JNS / JNSVote / **JNSDAO多签** / Timelock生态 / **ecofund1** / WJ / 红包 / CryptoJunks | ❌ 仍外链 v1。若重写，需补 3 个启用中的合约（`JTI2Config` `0x7713…24db`、`JNSDAO多签` `0x4eF5…C1B3`、`ecofund1` `0x50fe…9760`） |
+| `core/index.html`（1286 行） | 读/写函数表单；**主控台 console**；**事件订阅面板**（`allEvents`，可按「最近 N 块」或「从块号」拉取 + WS 实时）。启用中的合约：JVCore签到 / 创世金库 / Timelock核心 / **节点PoS** / **投票权PoS** / WJ | ✅ `ContractTool.vue`（读写表单 + `ContractEventsPanel` 事件查询/订阅 + `ContractConsole` 操作记录）；`toolbox.ts` **17** 个合约含 `节点PoS` / `投票权PoS`（P5-6，2026-11-29）|
+| `contractx/index.html`（1380 行） | 同上 + **任意 ABI 粘贴交互 / calldata 生成**。启用中：Planet / **JTI2Config** / JNS / JNSVote / **JNSDAO多签** / Timelock生态 / **ecofund1** / WJ / 红包 / CryptoJunks | ✅ 由 `/tools/custom` `CustomAbi.vue` 取代（P5-6，2026-11-29），v1 外链已下线；三个启用中的合约 `JTI2Config`/`JNSDAO多签`/`ecofund1` 均已进 `toolbox.ts` |
 
 > ⚠️ **2026-11-18 核实纠错**：本文件初稿写的「缺 6 个合约」是错的。逐行解析 v1 两个工具页后发现：
 > `CJDAO多签`（`0x7494…54a6`）与 `Timelock0`（`0x0De0…75E8`）在 v1 **两个页面里都是 `/* */` 注释掉的状态**，从来不可达——按本文件 §五 自订规则「已注释掉的历史代码路径不在移植范围」，它们**不应计入对等缺口**。
 > 真正启用中、v2 尚未注册的是 **5 个**：`节点PoS`、`投票权PoS`、`JTI2Config`、`JNSDAO多签`、`ecofund1`。
 > 教训：写「缺什么」必须**逐行解析源文件并区分注释状态**，不能靠 `grep` 到名字就算数——`grep` 会把注释块里的死配置一并算进来。
-| `contractx/index.html`（1380 行） | 同上 + **任意 ABI 粘贴交互 / calldata 生成**；`CryptoJunks` 带源码校验标记 | ❌ 仍外链 v1 |
+| `contractx/index.html`（1380 行） | 同上 + **任意 ABI 粘贴交互 / calldata 生成**；`CryptoJunks` 带源码校验标记 | ✅ 同上（`/tools/custom`）+ CryptoJunks 源码校验在 `/contracts` 与地址页合约区（P5-7）|
 | `airdrop/merkle-proof-generator.html` | 默克尔证明 | ✅ 已迁移 |
 
 #### I. 合约验证（`contractVerificationService.js`，283 行）
