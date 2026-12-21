@@ -10,6 +10,7 @@
     "test": "vitest run && node --test tests/jvaddress.test.ts",
     "smoke": "node scripts/smoke-jnsvote.mjs",
     "smoke:jns": "node scripts/smoke-jns-domains.mjs",
+    "smoke:npub": "node --experimental-strip-types scripts/smoke-jnsdaov-npub.mjs",
     "smoke:core-assets": "node scripts/smoke-core-assets.mjs",
     "smoke:p5-2": "node scripts/smoke-p5-2-assets.mjs",
     "smoke:cryptojunks": "node scripts/smoke-cryptojunks.mjs",
