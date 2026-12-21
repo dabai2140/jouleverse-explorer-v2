@@ -67,6 +67,17 @@ const zhHans = {
   jnsdaovParseFailed: '徽章元数据格式无法解析',
   jnsdaovUnnamed: 'JNSDAO V（元数据无名称）',
   jnsdaovNoNpub: '该徽章元数据未登记 nostr 公钥',
+  // ── 登记 npub 公钥（v1 地址页 JNSDAO V 行的「npub」按钮）──
+  registerNpub: '登记 npub 公钥',
+  registerNpubPlaceholder: '粘贴你的 npub1… 公钥',
+  registerNpubSubmit: '登记上链',
+  registerNpubEmpty: '请先粘贴 npub 公钥',
+  registerNpubInvalid: '不是合法的 npub 公钥（须为 npub1 开头的 32 字节公钥；nsec 是私钥，不能登记）',
+  registerNpubSent: '交易已提交…',
+  registerNpubDone: '登记成功，徽章已刷新',
+  registerNpubPending: '交易已广播但尚未确认，请稍后手动刷新查看',
+  registerNpubRejected: '你在钱包里取消了这笔交易',
+  registerNpubFailed: '登记失败，请检查钱包与网络后重试',
   // ── CryptoJunks 墙（v1 金标 + 稀有度标记）──
   junkWallTitle: 'CryptoJunks',
   junkRefMissing: '参照表未加载：金标/稀有度暂时不显示（不代表没有）',

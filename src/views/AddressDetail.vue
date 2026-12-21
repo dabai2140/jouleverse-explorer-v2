@@ -112,6 +112,7 @@
         <h2>💼 资产</h2>
         <CoreAssetsPanel
           :address="hexAddress"
+          :connected-address="walletStore.address"
           @wj-balance="wjBalance = $event"
           @balances="onAssetBalances"
         />
