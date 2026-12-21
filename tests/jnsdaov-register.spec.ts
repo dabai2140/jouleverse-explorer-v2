@@ -65,7 +65,7 @@ const dict: Record<string, string> = {
   registerNpubRejected: 'REJECTED',
   registerNpubFailed: 'FAILED',
 }
-vi.mock('../src/i18n', () => ({ t: (k: string, o?: Record<string, string>) => dict[k] ?? k }))
+vi.mock('../src/i18n', () => ({ t: (k: string) => dict[k] ?? k }))
 vi.mock('../src/components/CryptoJunksWall.vue', () => ({
   default: { name: 'CryptoJunksWall', props: ['address'], template: '<div class="junk-wall-stub" />' },
 }))
