@@ -34,4 +34,16 @@ export const jnsdaovABI = [
     stateMutability: 'view',
     type: 'function',
   },
+  // 写入口（v1 地址页 JNSDAO V 行的「npub」按钮 → register(hexkey)）
+  // 合约实现 public/contracts/jnsdao_v.sol:1392：
+  //   mint_or_update(_msgSender(), hexkey) —— 只能登记**自己**的 npub，
+  //   首次调用顺带 mint 一枚徽章（totalSupply 递增），已持有则改 keys[addr]。
+  // 因此前端无需（也不能）传地址：目标恒为 msg.sender。
+  {
+    inputs: [{ internalType: 'bytes32', name: 'hexkey', type: 'bytes32' }],
+    name: 'register',
+    outputs: [],
+    stateMutability: 'nonpayable',
+    type: 'function',
+  },
 ] as const

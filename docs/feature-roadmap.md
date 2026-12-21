@@ -188,7 +188,7 @@
 | 批次 | 内容 | 预估 | 状态 |
 |---|---|---|---|
 | **P5-1 浏览基础对等** | ~~首页 Free/Reserved Energy 四宫格~~（⛔ 撤销，见下）、一键添加主网（EIP-3085）、全局搜索补全（五类输入 + 帮助弹层）、区块详情（确认数 + extraData + 交易输入数据 + **区块哈希入参**）、交易详情（区块哈希 + **ABI 解码切换** + 地址标签 + gasPrice 双单位） | 1.5–2 天 | ✅ 完成（#96 / #99 合入；12-09 复核补记地址页标签） |
-| **P5-2 地址页对等** | 资产面板补 Planet / FlyingJ / JNSDAO V（含 npub）/ CryptoJunks 墙；「新手加油 0.005 J」；WJ 发送与 JNS 转移支持 `.j` 解析 | 1.5–2 天 | ✅ 完成（`CoreAssetsPanel.vue` + `utils/newbie-gas.ts` + `utils/recipient-resolve.ts`，11-23 起） |
+| **P5-2 地址页对等** | 资产面板补 Planet / FlyingJ / JNSDAO V（含 npub **展示 + register 登记**）/ CryptoJunks 墙；「新手加油 0.005 J」；WJ 发送与 JNS 转移支持 `.j` 解析 | 1.5–2 天 | ✅ 完成（`CoreAssetsPanel.vue` + `utils/newbie-gas.ts` + `utils/recipient-resolve.ts`，11-23 起；**npub 写入口 12-21 补齐**） |
 | **P5-3 JNS 对等** | `/#/did/:name` DID 页；打赏 endorse（1/2/5/10 + 手动 ≤100 WJ）；owner-only mint 入口 | 1–1.5 天 | ✅ 完成（`DidProfile.vue` / `JnsEndorse.vue` / `JnsMintPanel.vue`，11-24 起） |
 | **P5-4 CryptoJunks** | 全量浏览页：supply 状态 / 分页（100 一页）/ 铭文墙 / 标注说明 / 静态统计表 | 1–1.5 天 | ✅ 完成（`views/CryptoJunks.vue` + 3 条路由，见 §一 #36） |
 | **P5-5 链上红包** | 创建（总额 ≤2000 WJ、≤500 个、WJ 授权）+ 红包信息 + 抢（幸运数字 + JTI 资格）+ 复制 | 1.5–2 天 | ✅ 完成（`views/RedPacket.vue` + `composables/useRedPacket.ts`，见 §一 #39） |
@@ -226,6 +226,19 @@
 > **对等判据必须落在「用户能看到的那个视图」上，落在 util 上会系统性高估或低估。**
 
 **每批硬性门禁**：`npm run build` EXIT 0（非 `vue-tsc --noEmit`）/ `npm test` 全绿 / `check-feature-roadmap.ts` 通过 / 新增纯逻辑配 spec 且做反向验证 / 真实链验证记录进 PR / 有 UI 改动做双主题验证。
+
+**P5-2 的 npub 只做了一半（2026-12-21 补）**：
+
+对等清单 §2.3·D 那行写的是「JNSDAO V（含 npub 生成 + register 按钮）」，而 v2 到 12-20 只把
+徽章里的 `hex` 用 bech32 编成 npub **显示**，没有 v1 `addressInfo.html:100` 那个按钮的写入口
+（`addressInfoController.js:66-107`：prompt → bech32 解回 bytes32 → `register(bytes32)`）。
+合约侧 `register()` 走 `mint_or_update`，**首次调用顺带 mint 一枚徽章**——所以入口必须在徽章区之外，
+放进「已持有才显示」的区块等于「要先有徽章才能登记」，恰好挡住唯一需要它的人。
+
+补齐内容：`utils/npub.ts` 加 `npubToHex`（三条硬校验：前缀必须 npub、payload 恰好 32 字节、
+结果小写）；`contracts/jnsdaov.ts` 加 `register` ABI；`CoreAssetsPanel.vue` 加登记区
+（仅「被查看地址 == 已连接钱包」时显示）；`t()` 新增 10 个 key；`tests/jnsdaov-register.spec.ts` 16 条
++ `tests/npub.spec.ts` 14→37 条。
 
 **明确不在对等范围**（避免误解「100%」）：SEO/SSR（v1 本身是 hash 静态站）、技术栈复刻（Angular 1.x / Bower / Bootstrap 3）、`:8503`/`:8505` 遗留端点、v1 中被注释掉的历史代码路径。
 **保留 v1 边界不放宽**：JNS mint 仅 owner 可见、红包 2000 WJ / 500 个、WJ 发送 ≤2000 WJ、打赏 0<x≤100 WJ。
@@ -311,12 +324,12 @@
 | **交易详情四项对等** | 按 `docs/v1-parity-checklist.md` §2.3·C 补 v1 的四个字段：① 区块哈希行（`receipt.blockHash ?? tx.blockHash`，可点进区块页）② 地址标签（`src/utils/address-label.ts`，复用 `toolbox.ts` 12 合约注册表，11 条用例含大小写/空白/未注册不误判）③ ABI 解码切换（`src/utils/abi-decode.ts`，按 4 字节选择器索引 12 份 ABI 后 `viem.decodeFunctionData`，14 条用例含碰撞兜底与解不出返回 null）④ 双单位 Gas 价格与手续费（`src/utils/amount-dual.ts`，`1 J = 1e9 Gwei`，21 条用例含 2^53 精度边界）。另 `src/utils/add-chain.ts` 一键添加主网（EIP-3085 + EIP-3326，切换优先失败再添加，20 条用例覆盖 4902/4001/无钱包） | ✅ 已合入 | PR #96 |
 | **区块详情支持区块哈希入参** | 对等 v1 `blockInfosController.js:71` 的 `web3.eth.getBlock($routeParams.blockId)` —— web3 0.x 的 getBlock 同时接受区块号与 32 字节哈希，v1 的 `/#/block/:blockId` 本来就是双入参。v2 一直 `BigInt(props.number)` 当高度用，于是**交易详情页的「区块哈希」行（PR #96 加的 `JvHashText type="block"`）点过去必然「未找到」——生产上的一条死链**。新增 `src/utils/block-param.ts` 纯函数（17 条用例：区块号/带与不带 0x 的哈希/大小写归一化/64 位全数字按哈希/63 与 65 位不算哈希/空与非数字非哈希/负数/null 容错）+ 视图 5 条（哈希走 `blockHash` 查询且不传 `blockNumber`、裸哈希补齐前缀、区块号仍走原分支、参数无效时不发 RPC、报错文案不再把哈希当高度拼成「区块 #0x…」）。反向注入三组均部分红：哈希分支改回当高度 → 6 failed（正是哈希相关 6 条）、去掉参数无效早退 → 1 failed（正是「不发 RPC」那条）、长度判定放宽到 60 位 → 1 failed（正是 63/65 位那条）。真实链验证 `scripts/smoke-block-by-hash.mjs` 10 项全过，含「显式复现改动前 `BigInt(hash)` 必抛错」 | 🟡 待合入 | 本 PR |
 | **测试基线一致性门禁** | 治「基线腐烂」第三次复发：`docs/feature-roadmap.md` 的用例数**从未绑定任何会失败的检查**，靠自觉维护，于是 11-10 落后 231 条 / 11-11 落后 238 条 / 11-16 落后 4 条。新增 `scripts/check-test-baseline.ts`：实跑 vitest（JSON reporter）+ node:test（TAP reporter），把 vitest passed / files、node:test passed、合计、以及「计数口径提醒」行的三个数字逐项与文档比对，任一不等即 EXIT 1；测试自身有失败也拒绝给绿灯；文档自身不自洽（合计 ≠ 两项之和）同样拦。配套 `tests/test-baseline-gate.spec.ts` 15 条（正向 3 / 解析失败负向 4 / 数字不符负向 6 / 产物格式负向 2） | ✅ 已合入 | 本 PR |
-**当前基线**（12-18 合入 #124 后再加 §二 P5 交叉门禁 + lastVerified 提示）：`npm run build` EXIT 0 / `vitest run` **1458 passed**（91 files）/ `node --test tests/jvaddress.test.ts` **3 passed**（合计 **1461** 条）。
+**当前基线**（12-21 补 npub 登记写入口：`tests/npub.spec.ts` 19→37 + 新增 `tests/jnsdaov-register.spec.ts` 16）：`npm run build` EXIT 0 / `vitest run` **1492 passed**（92 files）/ `node --test tests/jvaddress.test.ts` **3 passed**（合计 **1495** 条）。
 
-> 基线演进：13（PR #51~#54 前）→ **22**（PR #56 theme store 9 条）→ **29**（PR #62 gov-pending-ids 7 条）→ **209**（PR #69 路线图检查器 + 之前各批用例）→ **260**（PR #75 前实测，20 files）→ **267**（PR #77 roadmap-status 7 条，21 files）→ **272**（PR #76 路由可达性净增 2 条 + 部署基线冻结 3 条，22 files）→ **276**（PR #87 补 `tests/jnsvote-guide.spec.ts` 4 条，23 files）→ **290**（`tests/revert-decode.spec.ts` 14 条，24 files）→ **314**（区块详情页对等：`tests/block-detail.spec.ts` 18 条 + `tests/block-detail-view.spec.ts` 6 条，26 files）→ **344**（全局搜索输入解析：`tests/search-resolve.spec.ts` 30 条，27 files）→ **359**（基线门禁 `tests/test-baseline-gate.spec.ts` 15 条，28 files）→ **427**（交易详情四项对等 + 一键添加主网：`tests/address-label.spec.ts` 11 + `tests/abi-decode.spec.ts` 14 + `tests/amount-dual.spec.ts` 21 + `tests/add-chain.spec.ts` 22，32 files）→ **450**（区块哈希入参：`tests/block-param.spec.ts` 17 + `tests/block-detail-view.spec.ts` 补 6，33 files）→ **1341**（#113 合并栈 + #114，78 files）→ **1372**（merge-ladder：`tests/merge-ladder.spec.ts` 31 条，79 files）→ **1394**（v1 对等收尾：`jns-profile` 8 + `contract-source-section` 5 + `contract-console` 5 + `contract-console-view` 4，83 files）→ **1399**（切换判据门禁接线：`tests/gate-wiring.spec.ts` 5 条，84 files）→ **1411**（12-16 双跑修 3 个真 bug：`checkin-stats-month-order` 3 + `jnsvote-proposal-order` 2 + `redpacket-history` 7，87 files）→ **1430**（12-17 路线图补 §二 P5 交叉门禁：`tests/roadmap-p5-gate.spec.ts` 13 条；清单复核时点提示：`tests/parity-staleness.spec.ts` 6 条，89 files）→ **1458**（12-18 合入 #124 后合并两批：+10 parity drift +13 P5 +6 staleness，91 files）→ **1426**（12-18 顶栏改版：`tests/header-address.spec.ts` 8 + `tests/header-address-view.spec.ts` 3 + `tests/theme-store.spec.ts` +3，89 files）→ **1436**（12-18 §2.1 表 drift 门禁：`tests/v1-parity.spec.ts` +10，89 files）。
+> 基线演进：13（PR #51~#54 前）→ **22**（PR #56 theme store 9 条）→ **29**（PR #62 gov-pending-ids 7 条）→ **209**（PR #69 路线图检查器 + 之前各批用例）→ **260**（PR #75 前实测，20 files）→ **267**（PR #77 roadmap-status 7 条，21 files）→ **272**（PR #76 路由可达性净增 2 条 + 部署基线冻结 3 条，22 files）→ **276**（PR #87 补 `tests/jnsvote-guide.spec.ts` 4 条，23 files）→ **290**（`tests/revert-decode.spec.ts` 14 条，24 files）→ **314**（区块详情页对等：`tests/block-detail.spec.ts` 18 条 + `tests/block-detail-view.spec.ts` 6 条，26 files）→ **344**（全局搜索输入解析：`tests/search-resolve.spec.ts` 30 条，27 files）→ **359**（基线门禁 `tests/test-baseline-gate.spec.ts` 15 条，28 files）→ **427**（交易详情四项对等 + 一键添加主网：`tests/address-label.spec.ts` 11 + `tests/abi-decode.spec.ts` 14 + `tests/amount-dual.spec.ts` 21 + `tests/add-chain.spec.ts` 22，32 files）→ **450**（区块哈希入参：`tests/block-param.spec.ts` 17 + `tests/block-detail-view.spec.ts` 补 6，33 files）→ **1341**（#113 合并栈 + #114，78 files）→ **1372**（merge-ladder：`tests/merge-ladder.spec.ts` 31 条，79 files）→ **1394**（v1 对等收尾：`jns-profile` 8 + `contract-source-section` 5 + `contract-console` 5 + `contract-console-view` 4，83 files）→ **1399**（切换判据门禁接线：`tests/gate-wiring.spec.ts` 5 条，84 files）→ **1411**（12-16 双跑修 3 个真 bug：`checkin-stats-month-order` 3 + `jnsvote-proposal-order` 2 + `redpacket-history` 7，87 files）→ **1430**（12-17 路线图补 §二 P5 交叉门禁：`tests/roadmap-p5-gate.spec.ts` 13 条；清单复核时点提示：`tests/parity-staleness.spec.ts` 6 条，89 files）→ **1458**（12-18 合入 #124 后合并两批：+10 parity drift +13 P5 +6 staleness，91 files）→ **1426**（12-18 顶栏改版：`tests/header-address.spec.ts` 8 + `tests/header-address-view.spec.ts` 3 + `tests/theme-store.spec.ts` +3，89 files）→ **1436**（12-18 §2.1 表 drift 门禁：`tests/v1-parity.spec.ts` +10，89 files） → **1492**（12-21 npub 登记写入口：`tests/npub.spec.ts` +18 到 37 条、`tests/jnsdaov-register.spec.ts` 新增 16 条，92 files）。
 > 上表各项现全部为「已合入」。**2026-10-30 这批（#57/#58/#56/#59）与 2026-11-03 这批（#60/#61/#62）均已全部 merge**；#76 与 #77 于 2026-11-13 合入，#87 于 2026-11-15 合入，#90/#91/#93/#94/#95 于 2026-11-20 合入；open PR 仅剩 **#78**（维持不合入，待作者在独立 repo 落地自持地址表/可安装/补 LICENSE）。
 >
-> ⚠️ 计数口径提醒：`npm test` = vitest **1458** + node:test 3 = **1461 条**。写 PR 描述或文档时别只抄 vitest 数字又说「npm test N passed」——PR #62 描述里写「vitest 22 passed」就是这个错（当时实际已是 29）。
+> ⚠️ 计数口径提醒：`npm test` = vitest **1492** + node:test 3 = **1495 条**。写 PR 描述或文档时别只抄 vitest 数字又说「npm test N passed」——PR #62 描述里写「vitest 22 passed」就是这个错（当时实际已是 29）。
 > ✅ **本行已由 `scripts/check-test-baseline.ts` 强制守护**（2026-11-16 起）。此前它无任何会失败的检查绑定，只能靠自觉，先后腐烂三次（11-10 落后 231 条、11-11 落后 238 条、11-16 落后 4 条）。现规则有牙齿：数字不符 CI 直接红，`npm run check:baseline` 本地可复现。
 
 **两条必须记住的规则**：

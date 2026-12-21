@@ -105,6 +105,35 @@
         </div>
       </div>
 
+      <!-- 登记 npub 公钥（v1 addressInfo.html:100 的「npub」按钮 + register()）
+           ⚠️ 放在徽章区**之外**：徽章区只在「已持有 JNSDAO V」时渲染，
+           而 register() 首次调用就会 mint 一枚徽章（jnsdao_v.sol:1392 mint_or_update）——
+           放进徽章区等于「要先有徽章才能登记」，恰好把唯一需要这个入口的人挡在外面。
+           可见条件：被查看地址 == 已连接钱包（v1 同款比较）。
+           合约 register() 的入库地址恒为 msg.sender，替别人登记根本做不到。 -->
+      <div v-if="isSelf" class="jnsdaov-register">
+        <button
+          class="jnsdaov-register-btn"
+          :disabled="registering"
+          @click="toggleRegister"
+        >{{ t('registerNpub') }}</button>
+        <div v-if="registering" class="jnsdaov-register-form">
+          <input
+            v-model="npubInput"
+            class="jnsdaov-register-input"
+            type="text"
+            :placeholder="t('registerNpubPlaceholder')"
+            :disabled="sending"
+          />
+          <JvActionButton :loading="sending" :disabled="sending" @click="submitRegister">
+            {{ t('registerNpubSubmit') }}
+          </JvActionButton>
+          <span v-if="registerMsg" class="jnsdaov-register-msg" :class="registerOk ? 'ok' : 'err'">
+            {{ registerMsg }}
+          </span>
+        </div>
+      </div>
+
       <!-- CryptoJunks 墙：与 v1 一样只在持仓 > 0 时出现。
            
            故意放在「资产列表」之外而不是像其它 NFT 那样展开：v1 就是一行内联 64px 像素墙，
@@ -152,15 +181,26 @@ import { JNSDAO_V_ADDRESS, jnsdaovABI } from '../contracts/jnsdaov'
 import CryptoJunksWall from './CryptoJunksWall.vue'
 import { useCoreAssets } from '../composables/useCoreAssets'
 import { useNftEnumeration } from '../composables/useNftEnumeration'
-import { JvLoading, JvPageState, JvAmount } from '../design-system'
+import { JvLoading, JvPageState, JvAmount, JvActionButton } from '../design-system'
 import { publicClient } from '../config/client'
 import { safeErrorMessage } from '../utils/error'
 import { CORE_ASSETS } from '../config/core-assets'
 import type { CoreAsset } from '../config/core-assets'
 import { t } from '../i18n'
+import { npubToHex } from '../utils/npub'
 
-interface Props { address: string }
-const props = defineProps<Props>()
+interface Props {
+  address: string
+  /**
+   * 已连接的钱包地址（未连接传 null）。
+   * 由父级传入而不是组件内 `useWalletStore()`：本组件在 CoreAssetsPanel 的
+   * 视图用例里是不带 pinia 挂载的（原有 7 条用例都没装 pinia），
+   * 组件内取 store 会让它们全部因 getActivePinia 报错——那样等于用新功能
+   * 把既有用例打挂，而不是「扩展」它。
+   */
+  connectedAddress?: string | null
+}
+const props = withDefaults(defineProps<Props>(), { connectedAddress: null })
 
 const router = useRouter()
 
@@ -327,6 +367,78 @@ const loadJnsdaov = async () => {
     console.error('[CoreAssetsPanel] JNSDAO V 读取失败:', e)
   } finally {
     if (myReq === jnsdaovRequestId) loadingJnsdaov.value = false
+  }
+}
+
+// ── 登记 npub 公钥（v1 addressInfo.html:100 的「npub」按钮）──
+//
+// v1 的行为（addressInfoController.js:66-107）：
+//   prompt 输入 npub → bech32.fromWords(decode) → '0x'+bytesToHex →
+//   register(hexkey).estimateGas() → 失败弹 dialog / 成功 send + 等回执
+// v2 在这里改两处（都不改变语义）：
+//   1. prompt() 换成页内输入框 —— prompt 在钱包内置浏览器里常被屏蔽，且无法显示校验错误；
+//   2. estimateGas 前置改成先本地校验（npubToHex 返回 null 直接报错，不发交易）。
+//      合约函数本身仍会校验，本地这层只为省一次必然失败的签名。
+// 只有「被查看的地址 == 已连接钱包」时才显示登记入口。
+// 小写比较：地址可能以 checksum 形式出现，与 v1 `account.toLowerCase() == addressId.toLowerCase()` 一致。
+const isSelf = computed(() => {
+  const me = props.connectedAddress
+  if (!me) return false
+  return me.toLowerCase() === props.address.toLowerCase()
+})
+
+const registering = ref(false)
+const sending = ref(false)
+const npubInput = ref('')
+const registerMsg = ref('')
+const registerOk = ref(false)
+
+function toggleRegister() {
+  registering.value = !registering.value
+  if (!registering.value) {
+    npubInput.value = ''
+    registerMsg.value = ''
+  }
+}
+
+async function submitRegister() {
+  if (sending.value) return
+  registerMsg.value = ''
+  const hex = npubToHex(npubInput.value)
+  if (!hex) {
+    // 区分「没填」和「填了但不合法」：前者是漏操作，后者要指出问题在哪
+    registerOk.value = false
+    registerMsg.value = npubInput.value.trim() ? t('registerNpubInvalid') : t('registerNpubEmpty')
+    return
+  }
+  sending.value = true
+  try {
+    const { writeContract, waitForTransactionReceipt } = await import('wagmi/actions')
+    const { config: wagmiConfig } = await import('../stores/wallet')
+    const hash = await writeContract(wagmiConfig, {
+      address: JNSDAO_V_ADDRESS,
+      abi: jnsdaovABI,
+      functionName: 'register',
+      args: [hex as `0x${string}`],
+    })
+    registerMsg.value = t('registerNpubSent')
+    registerOk.value = true
+    // 回执到达后刷新徽章：登记成功后 npub 应该立刻能读到（同一页能看到自己的改动）
+    try {
+      await waitForTransactionReceipt(wagmiConfig, { hash, timeout: 120_000 })
+      await loadJnsdaov()
+      registerMsg.value = t('registerNpubDone')
+      npubInput.value = ''
+    } catch {
+      // 回执超时不回滚已广播的交易，提示用户自行核对（不谎报成功也不谎报失败）
+      registerMsg.value = t('registerNpubPending')
+    }
+  } catch (e) {
+    registerOk.value = false
+    const code = (e as { code?: number })?.code
+    registerMsg.value = code === 4001 ? t('registerNpubRejected') : t('registerNpubFailed')
+  } finally {
+    sending.value = false
   }
 }
 
@@ -548,6 +660,50 @@ watch(() => props.address, async () => {
 }
 
 .jnsdaov-error { display: flex; align-items: center; gap: 8px; font-size: 0.82rem; }
+
+/* 登记 npub 公钥（v1「npub」按钮）。用 dashed 分隔线，与徽章区区分开：
+   徽章区是「读出的事实」，这一块是「可以改的操作」。 */
+.jnsdaov-register {
+  border-top: 1px dashed var(--jv-border);
+  margin-top: 14px;
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+}
+.jnsdaov-register-btn {
+  font-size: 0.8rem;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--jv-border);
+  background: var(--jv-bg-secondary);
+  color: var(--jv-accent, #c647ba);
+  cursor: pointer;
+}
+.jnsdaov-register-btn:hover:not(:disabled) { border-color: currentColor; }
+.jnsdaov-register-btn:disabled { opacity: 0.7; cursor: default; }
+.jnsdaov-register-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.jnsdaov-register-input {
+  flex: 1;
+  min-width: 220px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  border: 1px solid var(--jv-border);
+  background: var(--jv-bg);
+  color: var(--jv-text-primary);
+  font-family: var(--jv-font-mono);
+}
+.jnsdaov-register-msg { font-size: 0.8rem; }
+.jnsdaov-register-msg.ok { color: var(--jv-success, #30a46c); }
+.jnsdaov-register-msg.err { color: var(--jv-danger, #e5484d); }
 
 .jns-detail { border-top: 1px dashed var(--jv-border); padding-top: 14px; }
 
