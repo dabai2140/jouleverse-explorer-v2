@@ -226,8 +226,8 @@ import { useRouter } from 'vue-router'
 import { formatEther, parseEther } from 'viem'
 import { formatAddress } from '../utils/format'
 import { safeErrorMessage } from '../utils/error'
+import { ensureJouleverseChain, chainGuardMessage } from '../utils/chain-guard'
 import { WJ_ADDRESS, wjABI } from '../contracts/wj'
-import { jouleverseChain } from '../config/chain'
 import { JNS_ADDRESS, jnsABI } from '../contracts/jns'
 import CoreAssetsPanel from '../components/CoreAssetsPanel.vue'
 import AddressWithLabel from '../components/AddressWithLabel.vue'
@@ -306,12 +306,12 @@ const handleNewbieGas = async () => {
   newbieGasSuccess.value = null
   try {
     const amount = parseEther(NEWBIE_GAS_AMOUNT_J)
-    const { writeContract, switchChain } = await import('wagmi/actions')
+    const { writeContract } = await import('wagmi/actions')
     const { config: wagmiConfig } = await import('../stores/wallet')
-    try {
-      await switchChain(wagmiConfig, { chainId: jouleverseChain.id })
-    } catch {
-      newbieGasError.value = t('newbieGasWrongChain')
+    // 写前链校验（2026-12-23 收编到 utils/chain-guard）：回读确认 + 三态文案，失败即不发送
+    const guard = await ensureJouleverseChain(wagmiConfig)
+    if (!guard.ok) {
+      newbieGasError.value = chainGuardMessage(guard)
       return
     }
     // withdrawTo 把 WJ 释放成原生 J 给目标地址：加油者出自己的 WJ，受助者拿到 gas
@@ -320,6 +320,7 @@ const handleNewbieGas = async () => {
       abi: wjABI,
       functionName: 'withdrawTo',
       args: [hexAddress.value as `0x${string}`, amount],
+      account: walletStore.address as `0x${string}`,
     })
     newbieGasSuccess.value = t('newbieGasSuccess', { hash: hash.slice(0, 10) })
     await walletStore.refreshBalances()

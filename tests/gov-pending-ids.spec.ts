@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   getBlockNumber: vi.fn(),
   writeContract: vi.fn(),
   waitForTransactionReceipt: vi.fn(),
+  getChainId: vi.fn(),
 }))
 
 vi.mock('../src/config/client', () => ({ publicClient: mocks }))
@@ -16,6 +17,7 @@ vi.mock('../src/stores/wallet', () => ({ config: {} }))
 vi.mock('wagmi/actions', () => ({
   writeContract: mocks.writeContract,
   waitForTransactionReceipt: mocks.waitForTransactionReceipt,
+  getChainId: mocks.getChainId,
   switchChain: vi.fn(),
 }))
 
@@ -84,7 +86,7 @@ function transactionReads(): bigint[] {
 }
 
 describe('治理待执行交易编号回归', () => {
-  beforeEach(() => vi.resetAllMocks())
+  beforeEach(() => { vi.resetAllMocks(); mocks.getChainId.mockResolvedValue(3666) })
 
   it('保留唯一一笔 id=0 的待执行提案及其达标确认状态', async () => {
     arrange(1n, [0n])

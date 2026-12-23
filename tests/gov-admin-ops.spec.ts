@@ -7,7 +7,8 @@ import { assertManagedOperation, decodeGovernanceCall, encodeGovernanceCall, GOV
 
 const mocks = vi.hoisted(() => ({
   getBlockNumber: vi.fn(), readContract: vi.fn(), multicall: vi.fn(),
-  switchChain: vi.fn(), writeContract: vi.fn(), waitForTransactionReceipt: vi.fn(),
+  // 写前链校验（utils/chain-guard）依赖这两个 action
+  getChainId: vi.fn(), switchChain: vi.fn(), writeContract: vi.fn(), waitForTransactionReceipt: vi.fn(),
 }))
 vi.mock('../src/config/client', () => ({ publicClient: mocks }))
 vi.mock('../src/stores/wallet', () => ({ config: {} }))
@@ -50,6 +51,7 @@ beforeEach(() => {
       throw new Error(functionName)
     })
   })
+  mocks.getChainId.mockResolvedValue(3666)
   mocks.switchChain.mockResolvedValue({ id: 3666 })
   mocks.writeContract.mockResolvedValue(HASH)
   mocks.waitForTransactionReceipt.mockResolvedValue({ status: 'success', transactionHash: HASH,
@@ -143,6 +145,8 @@ describe('提交与执行双层时间边界', () => {
     expect(mocks.writeContract).not.toHaveBeenCalled()
   })
   it('切链等待期间跨过开始区块，后续重新取区块并阻断', async () => {
+    // 2026-12-23 收编到 utils/chain-guard 后：只有真的不在 3666 才会发起切链
+    mocks.getChainId.mockResolvedValueOnce(1).mockResolvedValueOnce(3666)
     mocks.switchChain.mockImplementation(async () => { block = 100n })
     await expect(useJNSVoteGovernance().executeTx(0)).rejects.toThrow('已经开始')
     expect(mocks.getBlockNumber).toHaveBeenCalledWith({ cacheTime: 0 })

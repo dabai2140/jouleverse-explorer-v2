@@ -1,11 +1,12 @@
 import { ref } from 'vue'
-import { getAccount, getConnectorClient, switchChain, writeContract, waitForTransactionReceipt } from 'wagmi/actions'
+import { getAccount, getConnectorClient, writeContract, waitForTransactionReceipt } from 'wagmi/actions'
 import { decodeEventLog, type Abi, type Hex } from 'viem'
 import { publicClient } from '../config/client'
 import { config } from '../stores/wallet'
 import { abi_multisig } from '../contracts/toolbox'
 import { assertSameTx, validatePayload, walletAddress, type MultisigTx } from '../utils/multisig'
 import { safeErrorMessage } from '../utils/error'
+import { ensureJouleverseChain, chainGuardMessage } from '../utils/chain-guard'
 
 const ABI: Abi = abi_multisig
 export const MULTISIG_PAGE_SIZE = 20
@@ -159,7 +160,9 @@ export function useMultisig() {
     const request = seq
     const reviewed = { ...expected, confirmations: [...expected.confirmations] }
     await run(async () => {
-      await switchChain(config, { chainId: 3666 })
+      // 写前链校验（2026-12-23 收编到 utils/chain-guard）：回读确认 + 三态文案，失败即抛不发送
+      const guard = await ensureJouleverseChain(config)
+      if (!guard.ok) throw new Error(chainGuardMessage(guard))
       const actor = await session(expectedActor)
       const block = await publicClient.getBlockNumber()
       const state = await walletInfo(reviewed.wallet, false, block)
@@ -184,7 +187,9 @@ export function useMultisig() {
     const address = walletAddress(addressInput)
     validatePayload(destination, value, data)
     await run(async () => {
-      await switchChain(config, { chainId: 3666 })
+      // 写前链校验（2026-12-23 收编到 utils/chain-guard）：回读确认 + 三态文案，失败即抛不发送
+      const guard = await ensureJouleverseChain(config)
+      if (!guard.ok) throw new Error(chainGuardMessage(guard))
       const actor = await session(expectedActor)
       const state = await walletInfo(address, false, await publicClient.getBlockNumber())
       if (!state.owners.includes(actor.toLowerCase())) throw new Error('当前账户不是该多签的签名人')

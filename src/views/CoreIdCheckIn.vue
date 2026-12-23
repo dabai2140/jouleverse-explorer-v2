@@ -57,14 +57,14 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useWalletStore } from '../stores/wallet'
-import { jouleverseChain } from '../config/chain'
 import { publicClient } from '../config/client'
 import { JVCORE_ADDRESS, jvcoreABI } from '../contracts/jvcore'
-import { writeContract, switchChain, waitForTransactionReceipt } from 'wagmi/actions'
+import { writeContract, waitForTransactionReceipt } from 'wagmi/actions'
 import { config as wagmiConfig } from '../stores/wallet'
 import { JvPageState, JvStatusTag, JvActionButton } from '../design-system'
 import { safeErrorMessage } from '../utils/error'
 import { isUnauthorizedProvider } from '../utils/wallet-errors'
+import { ensureJouleverseChain, chainGuardMessage } from '../utils/chain-guard'
 import type { NFTMetadata } from '../types/coreid'
 
 interface Props {
@@ -161,8 +161,10 @@ const handleCheckIn = async () => {
       return
     }
 
-    try { await switchChain(wagmiConfig, { chainId: jouleverseChain.id }) } catch {
-      checkInError.value = '请先在钱包中手动切换到 Jouleverse 网络（Chain ID: 3666，RPC: https://rpc.jnsdao.com）'
+    // 写前链校验（2026-12-23 收编到 utils/chain-guard）：回读确认 + 三态文案，失败即不发送
+    const guard = await ensureJouleverseChain(wagmiConfig)
+    if (!guard.ok) {
+      checkInError.value = chainGuardMessage(guard)
       loadingCheckIn.value = false
       return
     }

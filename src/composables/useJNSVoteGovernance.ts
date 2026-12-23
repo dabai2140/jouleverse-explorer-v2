@@ -5,7 +5,7 @@
 // 依赖：wagmi writeContract（签名）/ publicClient readContract（只读）。
 
 import { ref } from 'vue'
-import { writeContract, waitForTransactionReceipt, switchChain } from 'wagmi/actions'
+import { writeContract, waitForTransactionReceipt } from 'wagmi/actions'
 import { toEventSelector, type Hex } from 'viem'
 import { publicClient } from '../config/client'
 import { jouleverseChain } from '../config/chain'
@@ -16,6 +16,7 @@ import {
   multisigABI,
 } from '../contracts/jnsvoteGovernance'
 import { safeErrorMessage } from '../utils/error'
+import { ensureJouleverseChain, chainGuardMessage } from '../utils/chain-guard'
 import { assertManagedOperation, assertProposalInput, decodeGovernanceCall, encodeGovernanceCall, type GovernanceCall, type ManagedProposal, type ProposalInput } from '../utils/jnsvote-governance'
 
 export interface PendingProposalTx extends GovernanceCall {
@@ -287,9 +288,10 @@ export function useJNSVoteGovernance() {
     return submitCall({ operation: 'reenable', proposalId: id, title: '', link: '', timeBegin: 0n, timeEnd: 0n })
   }
 
-  // 确保钱包在 Jouleverse 链上（与 useJNSVote.vote 一致；已在目标链时 switchChain 直接成功）
+  // 写前链校验（2026-12-23 收编到 utils/chain-guard）：回读确认 + 三态文案，失败即抛不发送
   async function ensureChain(): Promise<void> {
-    await switchChain(wagmiConfig, { chainId: jouleverseChain.id })
+    const guard = await ensureJouleverseChain(wagmiConfig)
+    if (!guard.ok) throw new Error(chainGuardMessage(guard))
   }
 
   // 从 receipt 解析 Submission 事件拿 transactionId
