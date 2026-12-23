@@ -41,12 +41,17 @@ vi.mock('../src/composables/useNftEnumeration', () => ({
 const chain = vi.hoisted(() => ({
   writeContract: vi.fn(),
   waitForTransactionReceipt: vi.fn(),
+  // 写前链校验（utils/chain-guard）：默认「已在 3666」，切链不该被触发
+  getChainId: vi.fn(),
+  switchChain: vi.fn(),
 }))
 vi.mock('../src/stores/wallet', () => ({ config: {} }))
 
 vi.mock('wagmi/actions', () => ({
   writeContract: chain.writeContract,
   waitForTransactionReceipt: chain.waitForTransactionReceipt,
+  getChainId: chain.getChainId,
+  switchChain: chain.switchChain,
 }))
 
 vi.mock('../src/utils/jns-holdings', () => ({ fetchJnsHoldingBatch: async () => [] }))
@@ -56,6 +61,7 @@ vi.mock('../src/utils/jnsdaov', () => ({
 }))
 // 真实 i18n 会被组件调用；这里返回 key，断言只看有没有渲染与调用，不看文案。
 const dict: Record<string, string> = {
+  // chain-guard 文案（登记失败时 registerMsg 显示它）
   registerNpub: '登记 npub 公钥',
   registerNpubInvalid: 'INVALID',
   registerNpubEmpty: 'EMPTY',
@@ -104,6 +110,9 @@ beforeEach(() => {
   refs.balances = ref([])
   chain.writeContract.mockResolvedValue(`0x${'ab'.repeat(32)}`)
   chain.waitForTransactionReceipt.mockResolvedValue({ status: 'success' })
+  // 默认已在 Jouleverse 链：既有用例不该被切链逻辑干扰
+  chain.getChainId.mockResolvedValue(3666)
+  chain.switchChain.mockResolvedValue(undefined)
 })
 
 describe('登记 npub 入口 — 可见性', () => {
@@ -241,5 +250,39 @@ describe('登记 npub 入口 — 必须落在徽章区之外', () => {
     const w = await mountPanel()
     expect(w.find('.jnsdaov-detail').exists()).toBe(false)
     expect(w.find('.jnsdaov-register').exists()).toBe(true)
+  })
+})
+
+
+describe('登记 npub 入口 — 写前链校验（2026-12-23）', () => {
+  it('钱包在别的链 → 不发 writeContract，提示里出现「交易未发送」', async () => {
+    chain.getChainId.mockResolvedValue(1) // 切前在读别的链
+    chain.switchChain.mockResolvedValue(undefined)
+    // 回读仍是 1：模拟「resolve 了但没真切」
+    chain.getChainId
+      .mockResolvedValueOnce(1)
+      .mockResolvedValueOnce(1)
+    const w = await mountPanel()
+    await openForm(w)
+    await w.find('.jnsdaov-register-input').setValue(REAL_NPUB)
+    await w.find('.jnsdaov-register-form button').trigger('click')
+    await flushPromises()
+
+    expect(chain.writeContract).not.toHaveBeenCalled()
+    expect(chain.switchChain).toHaveBeenCalledTimes(1)
+    expect(w.find('.jnsdaov-register-msg').text()).toContain('交易未发送')
+  })
+
+  it('不在目标链但切链成功并回读确认 → 照常登记', async () => {
+    chain.getChainId.mockResolvedValueOnce(1).mockResolvedValueOnce(3666)
+    const w = await mountPanel()
+    await openForm(w)
+    await w.find('.jnsdaov-register-input').setValue(REAL_NPUB)
+    await w.find('.jnsdaov-register-form button').trigger('click')
+    await flushPromises()
+
+    expect(chain.switchChain).toHaveBeenCalledTimes(1)
+    expect(chain.writeContract).toHaveBeenCalledTimes(1)
+    expect(w.find('.jnsdaov-register-msg').text()).toBe('DONE')
   })
 })

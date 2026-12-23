@@ -188,6 +188,7 @@ import { CORE_ASSETS } from '../config/core-assets'
 import type { CoreAsset } from '../config/core-assets'
 import { t } from '../i18n'
 import { npubToHex } from '../utils/npub'
+import { ensureJouleverseChain, chainGuardMessage } from '../utils/chain-guard'
 
 interface Props {
   address: string
@@ -415,6 +416,12 @@ async function submitRegister() {
   try {
     const { writeContract, waitForTransactionReceipt } = await import('wagmi/actions')
     const { config: wagmiConfig } = await import('../stores/wallet')
+    const guard = await ensureJouleverseChain(wagmiConfig)
+    if (!guard.ok) {
+      registerOk.value = false
+      registerMsg.value = chainGuardMessage(guard)
+      return
+    }
     const hash = await writeContract(wagmiConfig, {
       address: JNSDAO_V_ADDRESS,
       abi: jnsdaovABI,

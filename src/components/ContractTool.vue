@@ -139,6 +139,7 @@ import ContractConsole from './ContractConsole.vue'
 import { appendConsole, type ConsoleEntry } from '../utils/contract-console'
 import type { ToolboxContract } from '../contracts/toolbox'
 import { decodeRevertReason } from '../utils/revert'
+import { ensureJouleverseChain, chainGuardMessage } from '../utils/chain-guard'
 
 const props = defineProps<{ contract: ToolboxContract }>()
 
@@ -324,6 +325,14 @@ async function execute() {
       if (!walletStore.isConnected) {
         result.value = '❌ 未连接钱包，无法发送交易'
         log(`${fn.name}() 未连接钱包，未发送`, 'error')
+        return
+      }
+      // 写前链校验：钱包停在别的链时 writeContract 不会报错，交易会签到那条链（2026-12-23）
+      const guard = await ensureJouleverseChain(config)
+      if (!guard.ok) {
+        const guardMsg = chainGuardMessage(guard)
+        result.value = `❌ ${guardMsg}`
+        log(`${fn.name}() ${guardMsg}`, 'error')
         return
       }
       const hash = await writeContract(config, {

@@ -124,6 +124,7 @@ import { computed, ref } from 'vue'
 import { getPublicClient } from '@wagmi/core'
 import { writeContract, waitForTransactionReceipt } from 'wagmi/actions'
 import { decodeRevertReason } from '../utils/revert'
+import { ensureJouleverseChain, chainGuardMessage } from '../utils/chain-guard'
 import { config, useWalletStore } from '../stores/wallet'
 import { JvHashText } from '../design-system'
 import {
@@ -334,6 +335,11 @@ async function sendWrite() {
   if (!args) return
   if (!walletStore.isConnected) {
     argError.value = '请先连接钱包'
+    return
+  }
+  const guard = await ensureJouleverseChain(config)
+  if (!guard.ok) {
+    argError.value = chainGuardMessage(guard)
     return
   }
   busy.value = true
