@@ -18,11 +18,14 @@ import { mount, flushPromises } from '@vue/test-utils'
 const chain = vi.hoisted(() => ({
   writeContract: vi.fn(),
   switchChain: vi.fn(),
+  // 写前链校验（utils/chain-guard）依赖这两个 action
+  getChainId: vi.fn(),
 }))
 
 vi.mock('wagmi/actions', () => ({
   writeContract: chain.writeContract,
   switchChain: chain.switchChain,
+  getChainId: chain.getChainId,
 }))
 
 vi.mock('../src/stores/wallet', () => ({ config: {} }))
@@ -45,11 +48,13 @@ const clickMint = async (w: ReturnType<typeof mountPanel>) => {
 beforeEach(() => {
   chain.writeContract.mockReset()
   chain.switchChain.mockReset()
+  chain.getChainId.mockReset()
   chain.writeContract.mockResolvedValue(
     '0xabcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890',
   )
-  // 切链失败不应阻断铸造（用户可能本来就在 3666）；这里让它静默失败验证这一点
-  chain.switchChain.mockRejectedValue(new Error('already on chain'))
+  // 默认已在 Jouleverse 链：既有用例不该被链校验干扰（2026-12-23 起写前强制校验）
+  chain.getChainId.mockResolvedValue(3666)
+  chain.switchChain.mockResolvedValue(undefined)
 })
 
 describe('JnsMintPanel — 名称格式校验先于任何链上调用', () => {
@@ -94,13 +99,28 @@ describe('JnsMintPanel — 合法名称走 claim', () => {
     expect(w.find('.mint-ok').text()).toContain('alice.j')
   })
 
-  it('切链失败不阻断铸造（钱包本来就在主网时 switchChain 会抛）', async () => {
+  it('钱包在别的链 → 先切链，切成功并回读确认后才 claim', async () => {
+    chain.getChainId.mockResolvedValueOnce(1).mockResolvedValueOnce(3666)
     const w = mountPanel()
     await typeName(w, 'bob.j')
     await clickMint(w)
 
-    expect(chain.switchChain).toHaveBeenCalled()
+    expect(chain.switchChain).toHaveBeenCalledTimes(1)
     expect(chain.writeContract).toHaveBeenCalledTimes(1)
+  })
+
+  it('钱包在别的链且切不过去 → 不铸造，提示里出现「交易未发送」', async () => {
+    // 2026-12-23 改判：原用例写的是「切链失败不阻断铸造」——
+    // 那是把 switchChain 的 catch {} 吞错当成特性。错链上写交易会被签到另一条链，
+    // 必须阻断。反向验证：本用例在旧实现（catch {} 后照常 writeContract）下必失败。
+    chain.getChainId.mockResolvedValue(1)
+    chain.switchChain.mockRejectedValueOnce(new Error('no provider'))
+    const w = mountPanel()
+    await typeName(w, 'bob.j')
+    await clickMint(w)
+
+    expect(chain.writeContract).not.toHaveBeenCalled()
+    expect(w.find('.mint-error').text()).toContain('交易未发送')
   })
 })
 

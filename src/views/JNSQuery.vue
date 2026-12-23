@@ -314,6 +314,7 @@ import { JvActionButton, JvHashText, JvPageState, JvLoading } from '../design-sy
 import JnsEndorse from '@/components/JnsEndorse.vue'
 import JnsMintPanel from '@/components/JnsMintPanel.vue'
 import { canMintJns, normalizeJnsId } from '@/utils/jns-endorse'
+import { ensureJouleverseChain, chainGuardMessage } from '@/utils/chain-guard'
 
 const router = useRouter()
 const route = useRoute()
@@ -439,9 +440,10 @@ const bindDomain = async () => {
   operationSuccess.value = ''
   bindLoading.value = true
   try {
-    const { writeContract, switchChain } = await import('wagmi/actions')
-    // 确保链切换
-    try { await switchChain(wagmiConfig, { chainId: 3666 }) } catch {}
+    const { writeContract } = await import('wagmi/actions')
+    // 写前链校验（2026-12-23）：原来 switchChain 的失败被 catch {} 吞掉，仍会继续发交易
+    const guard = await ensureJouleverseChain(wagmiConfig)
+    if (!guard.ok) { operationError.value = chainGuardMessage(guard); bindLoading.value = false; return }
     const hash = await writeContract(wagmiConfig, {
       address: JNS_ADDRESS,
       abi: jnsABI,
@@ -464,8 +466,9 @@ const unbindDomain = async () => {
   operationSuccess.value = ''
   unbindLoading.value = true
   try {
-    const { writeContract, switchChain } = await import('wagmi/actions')
-    try { await switchChain(wagmiConfig, { chainId: 3666 }) } catch {}
+    const { writeContract } = await import('wagmi/actions')
+    const guard = await ensureJouleverseChain(wagmiConfig)
+    if (!guard.ok) { operationError.value = chainGuardMessage(guard); unbindLoading.value = false; return }
     const hash = await writeContract(wagmiConfig, {
       address: JNS_ADDRESS,
       abi: jnsABI,
@@ -501,8 +504,9 @@ const transferJnsDomain = async () => {
   if (!target.ok) { transferError.value = target.message; transferLoading.value = false; return }
   const toHex = target.address as string
   try {
-    const { writeContract, switchChain } = await import('wagmi/actions')
-    try { await switchChain(wagmiConfig, { chainId: 3666 }) } catch {}
+    const { writeContract } = await import('wagmi/actions')
+    const guard = await ensureJouleverseChain(wagmiConfig)
+    if (!guard.ok) { transferError.value = chainGuardMessage(guard); transferLoading.value = false; return }
     const hash = await writeContract(wagmiConfig, {
       address: JNS_ADDRESS,
       abi: jnsABI,

@@ -46,6 +46,19 @@ describe('写前链校验接线 — 三处裸写入点必须在 writeContract �
     expect(guarded(read('src/components/CoreAssetsPanel.vue'))).toBe(true)
   })
 
+  it('JNSQuery 的 bind/unbind/转移 三处都先校验链（原先 catch {} 吞掉切链失败）', () => {
+    const src = read('src/views/JNSQuery.vue')
+    // 三个写入点各自都要有一次守卫调用
+    expect((src.match(/ensureJouleverseChain\(/g) ?? []).length).toBe(3)
+    expect(guarded(src)).toBe(true)
+  })
+
+  it('JnsMintPanel / JnsEndorse 都先校验链', () => {
+    for (const f of ['src/components/JnsMintPanel.vue', 'src/components/JnsEndorse.vue']) {
+      expect(guarded(read(f)), f).toBe(true)
+    }
+  })
+
   it('守卫失败时走 chainGuardMessage（不要把「取消」与「失败」说成同一句）', () => {
     for (const f of [
       'src/components/ContractTool.vue',

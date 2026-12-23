@@ -16,11 +16,14 @@ import { mount, flushPromises } from '@vue/test-utils'
 const chain = vi.hoisted(() => ({
   writeContract: vi.fn(),
   switchChain: vi.fn(),
+  // 写前链校验（utils/chain-guard）依赖这两个 action
+  getChainId: vi.fn(),
 }))
 
 vi.mock('wagmi/actions', () => ({
   writeContract: chain.writeContract,
   switchChain: chain.switchChain,
+  getChainId: chain.getChainId,
 }))
 
 const wallet = vi.hoisted(() => ({
@@ -64,6 +67,8 @@ beforeEach(() => {
   chain.switchChain.mockReset()
   chain.writeContract.mockResolvedValue('0x' + 'a'.repeat(64))
   chain.switchChain.mockResolvedValue(undefined)
+  // 默认已在 Jouleverse 链：既有用例不该被链校验干扰（2026-12-23 起写前强制校验）
+  chain.getChainId.mockResolvedValue(3666)
   wallet.isConnected = true
   wallet.address = '0x1111111111111111111111111111111111111111'
 })
