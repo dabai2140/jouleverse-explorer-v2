@@ -13,9 +13,9 @@
   ],
   "snapshotRef": "docs/reference/v1-routes.snapshot.json",
   "lastVerified": {
-    "date": "2026-12-15",
-    "v2Commit": "6446daa",
-    "note": "全量复核：本地分支清理完成，13 路由 + 4 工具页全部对等；复核方式见 docs/v1-parity-checklist.md 头部「2026-12-15 复核」"
+    "date": "2026-12-23",
+    "v2Commit": "3d4e615",
+    "note": "复核刷新（2026-12-23）：12-15 之后主线前进到 3d4e615 —— 12-21 npub 登记写入口（PR #125）、12-23 写前链校验 15 处 + 22 处 writeContract 带 account（PR #126/#127）；13 路由 + 4 工具页仍全部 full，逐项复核见 docs/v1-parity-checklist.md §二·2.3 的 12-21 复核注"
   },
   "summary": {
     "total": 13,
