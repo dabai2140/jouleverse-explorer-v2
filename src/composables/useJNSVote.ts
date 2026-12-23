@@ -425,7 +425,7 @@ export function useJNSVote() {
 
   // 投赞成/反对票（写操作，需钱包签名）
   // 流程：确保链正确 → 发送交易 → 等待链上确认（合约 revert 时抛出，含 require reason）
-  async function vote(proposalId: number, isFor: boolean): Promise<`0x${string}`> {
+  async function vote(proposalId: number, isFor: boolean, account?: string | null): Promise<`0x${string}`> {
     // 1. 写前链校验（2026-12-23 收编到 utils/chain-guard）：回读确认 + 三态文案
     const guard = await ensureJouleverseChain(wagmiConfig)
     if (!guard.ok) throw new SwitchChainError(chainGuardMessage(guard))
@@ -437,12 +437,15 @@ export function useJNSVote() {
           abi: jnsVoteABI,
           functionName: 'voteFor',
           args: [BigInt(proposalId)],
+          // 写前把 from 固定为界面已校验的账户（不传则取 wagmi state，可能与界面分叉）
+          ...(account ? { account: account as `0x${string}` } : {}),
         })
       : await writeContract(wagmiConfig, {
           address: JNSVOTE_ADDRESS,
           abi: jnsVoteABI,
           functionName: 'voteAgainst',
           args: [BigInt(proposalId)],
+          ...(account ? { account: account as `0x${string}` } : {}),
         })
 
     // 3. 等待链上确认

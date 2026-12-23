@@ -340,6 +340,8 @@ async function execute() {
         abi: props.contract.abi,
         functionName: fn.name as never,
         args: args as never,
+        // from 固定为界面已校验的账户（不传会取 wagmi state，可能与界面分叉）
+        ...(walletStore.address ? { account: walletStore.address as `0x${string}` } : {}),
       })
       txHash.value = hash
       txStatus.value = 'pending'

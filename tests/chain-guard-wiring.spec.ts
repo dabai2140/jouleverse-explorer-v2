@@ -191,3 +191,87 @@ describe('写前链校验接线 — 第二批 7 处旧写法已收编（不再�
     `)).toBe(false)
   })
 })
+
+
+// ── 写操作的 from 必须钉死（2026-12-23 第二轮）──────────────────────────────
+//
+// 2026-11-27 的真实 4100 故障：写操作的 from 不传时取 wagmi state 里的账户，
+// 与界面校验/展示的地址可能分叉 → 钱包判「未授权」且不弹签名框。
+// 收口方式不是逐点传，而是**每个 writeContract 调用对象里都必须显式出现 account**：
+// 漏一个就等于留一个 4100 入口，而且不会报错（文案是英文原始错误）。
+//
+// 判据：扫 src/** 全部 writeContract(...) 调用的对象字面量文本，必须含 `account`；
+// 反向自证：伪造一个不带 account 的调用，判据必须判否。
+import { readdirSync, statSync } from 'node:fs'
+
+function walk(dir: string): string[] {
+  const out: string[] = []
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name)
+    if (statSync(p).isDirectory()) out.push(...walk(p))
+    else if (/\.(ts|vue)$/.test(name)) out.push(p)
+  }
+  return out
+}
+
+/** 返回所有 writeContract(...) 调用点：{ file, line, hasAccount } */
+function writeCallSites(root: string): { file: string; line: number; hasAccount: boolean }[] {
+  const sites: { file: string; line: number; hasAccount: boolean }[] = []
+  for (const abs of walk(join(root, 'src'))) {
+    const src = readFileSync(abs, 'utf8')
+    const re = /writeContract\(([^)]*?)\{/g
+    let m: RegExpExecArray | null
+    while ((m = re.exec(src))) {
+      const start = m.index
+      let i = m.index + m[0].length
+      let depth = 1
+      while (i < src.length && depth > 0) {
+        if (src[i] === '{') depth++
+        else if (src[i] === '}') depth--
+        i++
+      }
+      const body = src.slice(m.index + m[0].length, i)
+      sites.push({
+        file: abs.slice(root.length + 1),
+        line: src.slice(0, start).split('\n').length,
+        hasAccount: /\baccount\b/.test(body),
+      })
+    }
+  }
+  return sites
+}
+
+describe('写操作 from 必须钉死：每个 writeContract 调用都显式带 account（4100 防线）', () => {
+  const root = resolve(__dirname, '..')
+  const sites = writeCallSites(root)
+
+  it('扫到的调用点数量与预期一致（22 个；数量变了说明有新增/删除，需要重新确认是否带 account）', () => {
+    expect(sites.length).toBe(22)
+  })
+
+  it('全部 22 个调用点都带 account（不允许「漏一个」）', () => {
+    const bad = sites.filter(s => !s.hasAccount).map(s => `${s.file}:${s.line}`)
+    expect(bad, `以下调用点没有带 account：${bad.join(', ')}`).toEqual([])
+  })
+
+  it('判据自证：伪造一个不带 account 的调用 → 必被端出来', () => {
+    const fake = `
+      const hash = await writeContract(config, {
+        address: X,
+        abi: ABI,
+        functionName: 'transfer',
+        args: [to, amount],
+      })
+    `
+    const re = /writeContract\(([^)]*?)\{/
+    const m = re.exec(fake)!
+    let i = m.index + m[0].length
+    let depth = 1
+    while (i < fake.length && depth > 0) {
+      if (fake[i] === '{') depth++
+      else if (fake[i] === '}') depth--
+      i++
+    }
+    expect(/\baccount\b/.test(fake.slice(m.index + m[0].length, i))).toBe(false)
+  })
+})

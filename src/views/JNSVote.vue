@@ -356,7 +356,7 @@ async function handleVote(proposal: JNSVoteProposal, isFor: boolean) {
   state.error = null
   state.txHash = null
   try {
-    const hash = await vote(proposal.id, isFor)
+    const hash = await vote(proposal.id, isFor, walletStore.address)
     state.txHash = hash
     // 投票成功：静默刷新票数与已投票状态（不触发全屏 loading）
     await loadProposals({ silent: true })

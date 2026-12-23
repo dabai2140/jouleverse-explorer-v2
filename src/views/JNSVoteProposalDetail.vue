@@ -189,7 +189,7 @@ async function handleVote(isFor: boolean) {
   voteError.value = null
   voteTxHash.value = null
   try {
-    const hash = await vote(proposal.value.id, isFor)
+    const hash = await vote(proposal.value.id, isFor, walletStore.address)
     voteTxHash.value = hash
     await refreshVoteStatus()
     // 投票后静默刷新票数
