@@ -125,7 +125,9 @@ export async function ensureJouleverseChain(wagmiConfig: unknown): Promise<Chain
       return Number(await getChainId(wagmiConfig as never))
     },
     switchChain: async (chainId) => {
-      await switchChain(wagmiConfig as never, { chainId: chainId as 3666 })
+      // wagmi 的 switchChain 参数类型绑定 concretely 到字面量 3666（config 只有一条链），
+      // 这里按参数传入的数值转发，类型断言只作用于这个调用边界
+      await switchChain(wagmiConfig as never, { chainId: chainId as never })
     },
   })
 }

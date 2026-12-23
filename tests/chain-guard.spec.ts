@@ -85,7 +85,7 @@ describe('ensureChainOn — 需要切换', () => {
     const { deps } = fakeDeps({ reads: [1], switchError: { code: '4001' } })
     const r = await ensureChainOn(deps, 3666)
     expect(r.ok).toBe(false)
-    expect(r.reason).toBe('switch-failed')
+    expect(r).toMatchObject({ reason: 'switch-failed' })
   })
 })
 
