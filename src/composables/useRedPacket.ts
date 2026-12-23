@@ -6,13 +6,13 @@
 //    用户没法区分是自己链接错了还是网络断了。
 // 2. **openers 是 private 无 getter**，所以「我是否已领过」只能遍历 opened[]。
 //    先读 final_n 再决定扫多少条，不做无界扫描（合约上限 500）。
-// 3. 写操作前显式 switchChain，并把 `account` 传进 writeContract —— 不传会取
-//    wagmi state 里的账户，与界面上显示的可能分叉（2026-11-27 签到 4100 的同类问题）。
+// 3. 写操作前走 utils/chain-guard（回读确认 + 三态文案），并把 `account` 传进
+//    writeContract —— 不传会取 wagmi state 里的账户，与界面上显示的可能分叉
+//    （2026-11-27 签到 4100 的同类问题）。
 
 import { ref } from 'vue'
-import { writeContract, switchChain, waitForTransactionReceipt } from 'wagmi/actions'
+import { writeContract, waitForTransactionReceipt } from 'wagmi/actions'
 import { publicClient } from '../config/client'
-import { jouleverseChain } from '../config/chain'
 import { config as wagmiConfig } from '../stores/wallet'
 import { WJ_ADDRESS, wjABI } from '../contracts/wj'
 import { JTI_ADDRESS, jtiABI } from '../contracts/jnsvote'
@@ -28,6 +28,7 @@ import {
   type RedPacketSnapshot,
 } from '../utils/redpacket'
 import { safeErrorMessage } from '../utils/error'
+import { ensureJouleverseChain, chainGuardMessage } from '../utils/chain-guard'
 
 /** 合约 require 的 revert 文案 → 中文可操作提示 */
 export function mapRedPacketError(error: unknown): string {
@@ -180,18 +181,15 @@ export function useRedPacket() {
     }
   }
 
-  const ensureChain = async (): Promise<boolean> => {
-    try {
-      await switchChain(wagmiConfig, { chainId: jouleverseChain.id })
-      return true
-    } catch {
-      return false
-    }
+  // 写前链校验（2026-12-23 收编到 utils/chain-guard）：回读确认 + 三态文案，失败即抛不发送
+  const ensureChain = async (): Promise<void> => {
+    const guard = await ensureJouleverseChain(wagmiConfig)
+    if (!guard.ok) throw new Error(chainGuardMessage(guard))
   }
 
   /** WJ 授权给红包合约 */
   const approve = async (account: string, amountWei: bigint): Promise<`0x${string}`> => {
-    if (!(await ensureChain())) throw new Error('请先在钱包中切换到 Jouleverse 网络（Chain ID: 3666）')
+    await ensureChain()
     const hash = await writeContract(wagmiConfig, {
       address: WJ_ADDRESS,
       abi: wjABI,
@@ -210,7 +208,7 @@ export function useRedPacket() {
     quantity: bigint,
     amountWei: bigint,
   ): Promise<`0x${string}`> => {
-    if (!(await ensureChain())) throw new Error('请先在钱包中切换到 Jouleverse 网络（Chain ID: 3666）')
+    await ensureChain()
     const hash = await writeContract(wagmiConfig, {
       address: REDPACKET_ADDRESS,
       abi: redPacketABI,
@@ -228,7 +226,7 @@ export function useRedPacket() {
     id: bigint,
     luckyNumber: bigint,
   ): Promise<`0x${string}`> => {
-    if (!(await ensureChain())) throw new Error('请先在钱包中切换到 Jouleverse 网络（Chain ID: 3666）')
+    await ensureChain()
     const hash = await writeContract(wagmiConfig, {
       address: REDPACKET_ADDRESS,
       abi: redPacketABI,
@@ -242,7 +240,7 @@ export function useRedPacket() {
 
   /** 发起人取回过期红包剩余 */
   const withdrawPacket = async (account: string, id: bigint): Promise<`0x${string}`> => {
-    if (!(await ensureChain())) throw new Error('请先在钱包中切换到 Jouleverse 网络（Chain ID: 3666）')
+    await ensureChain()
     const hash = await writeContract(wagmiConfig, {
       address: REDPACKET_ADDRESS,
       abi: redPacketABI,

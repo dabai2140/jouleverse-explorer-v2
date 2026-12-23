@@ -5,7 +5,7 @@
 // 依赖：wagmi writeContract（签名）/ publicClient readContract（只读）。
 
 import { ref } from 'vue'
-import { writeContract, waitForTransactionReceipt, switchChain } from 'wagmi/actions'
+import { writeContract, waitForTransactionReceipt } from 'wagmi/actions'
 import { toEventSelector, type Hex } from 'viem'
 import { publicClient } from '../config/client'
 import { jouleverseChain } from '../config/chain'
@@ -16,6 +16,7 @@ import {
   multisigABI,
 } from '../contracts/jnsvoteGovernance'
 import { safeErrorMessage } from '../utils/error'
+import { ensureJouleverseChain, chainGuardMessage } from '../utils/chain-guard'
 import { assertManagedOperation, assertProposalInput, decodeGovernanceCall, encodeGovernanceCall, type GovernanceCall, type ManagedProposal, type ProposalInput } from '../utils/jnsvote-governance'
 
 export interface PendingProposalTx extends GovernanceCall {
@@ -46,6 +47,8 @@ export function useJNSVoteGovernance() {
   const loadError = ref<string | null>(null)
   const isWriting = ref(false)
   const pendingHash = ref<Hex | null>(null)
+  // 界面已校验的签名人地址：作为写操作的 from（不传则取 wagmi state，可能与界面分叉）
+  const actor = ref<`0x${string}` | null>(null)
 
   // 并发守卫序号：过期请求完成后丢弃写入，避免账户切换/断连时旧数据覆盖新状态
   let govSeq = 0
@@ -70,12 +73,13 @@ export function useJNSVoteGovernance() {
       if (!owner) {
         if (seq === govSeq) {
           isSigner.value = false
+          actor.value = null
           signers.value = []
           pendingTxs.value = []
         }
         return
       }
-      if (seq === govSeq) isSigner.value = true
+      if (seq === govSeq) { isSigner.value = true; actor.value = address as `0x${string}` }
 
       // 同一区块读取数量、编号与多签详情，避免分步查询期间状态变化导致补零。
       const snapshotBlock = await publicClient.getBlockNumber({ cacheTime: 0 })
@@ -269,6 +273,7 @@ export function useJNSVoteGovernance() {
       const hash = await writeContract(wagmiConfig, {
         address: JNSVOTE_MULTISIG_ADDRESS, abi: multisigABI, functionName: 'submitTransaction',
         args: [JNSVOTE_ADDRESS, 0n, data],
+        ...(actor.value ? { account: actor.value } : {}),
       })
       pendingHash.value = hash
       return parseSubmissionTxId(await finishReceipt(hash))
@@ -287,9 +292,10 @@ export function useJNSVoteGovernance() {
     return submitCall({ operation: 'reenable', proposalId: id, title: '', link: '', timeBegin: 0n, timeEnd: 0n })
   }
 
-  // 确保钱包在 Jouleverse 链上（与 useJNSVote.vote 一致；已在目标链时 switchChain 直接成功）
+  // 写前链校验（2026-12-23 收编到 utils/chain-guard）：回读确认 + 三态文案，失败即抛不发送
   async function ensureChain(): Promise<void> {
-    await switchChain(wagmiConfig, { chainId: jouleverseChain.id })
+    const guard = await ensureJouleverseChain(wagmiConfig)
+    if (!guard.ok) throw new Error(chainGuardMessage(guard))
   }
 
   // 从 receipt 解析 Submission 事件拿 transactionId
@@ -333,6 +339,7 @@ export function useJNSVoteGovernance() {
       assertCurrent(seq)
       const hash = await writeContract(wagmiConfig, {
         address: JNSVOTE_MULTISIG_ADDRESS, abi: multisigABI, functionName, args: [BigInt(txId)],
+        ...(actor.value ? { account: actor.value } : {}),
       })
       pendingHash.value = hash
       await finishReceipt(hash)
@@ -345,6 +352,7 @@ export function useJNSVoteGovernance() {
   function reset(): void {
     govSeq++ // 使所有在途 loadGovernance 完成后因 seq 过期而丢弃写入
     isSigner.value = false
+    actor.value = null
     signers.value = []
     pendingTxs.value = []
     loadError.value = null

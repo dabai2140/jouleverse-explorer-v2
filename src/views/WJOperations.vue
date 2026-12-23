@@ -81,9 +81,9 @@ import { WJ_ADDRESS, wjABI } from '../contracts/wj'
 import { JNS_ADDRESS, jnsABI } from '../contracts/jns'
 import { publicClient } from '../config/client'
 import { makeJnsLookup } from '../utils/recipient-resolve'
-import { jouleverseChain } from '../config/chain'
 import { JvPageState, JvActionButton } from '../design-system'
 import { safeErrorMessage } from '../utils/error'
+import { ensureJouleverseChain, chainGuardMessage } from '../utils/chain-guard'
 import { checkWjAmount } from '../utils/wj-amount'
 import { resolveRecipient } from '../utils/recipient-resolve'
 
@@ -129,14 +129,16 @@ const handleWithdraw = async () => {
     const target = await resolveRecipient(withdrawForm.value.to, jnsLookup)
     if (!target.ok) { operationError.value = target.message; loadingOperation.value = false; return }
     const to = target.address
-    const { writeContract, switchChain } = await import('wagmi/actions')
+    const { writeContract } = await import('wagmi/actions')
     const { config: wagmiConfig } = await import('../stores/wallet')
-    try { await switchChain(wagmiConfig, { chainId: jouleverseChain.id }) } catch {
-      operationError.value = '请先在钱包中手动切换到 Jouleverse 网络（Chain ID: 3666，RPC: https://rpc.jnsdao.com）'
+    // 写前链校验（2026-12-23 收编到 utils/chain-guard）：回读确认 + 三态文案，失败即不发送
+    const guard = await ensureJouleverseChain(wagmiConfig)
+    if (!guard.ok) {
+      operationError.value = chainGuardMessage(guard)
       loadingOperation.value = false
       return
     }
-    const hash = await writeContract(wagmiConfig, { address: WJ_ADDRESS, abi: wjABI, functionName: 'withdrawTo', args: [to as `0x${string}`, amount] })
+    const hash = await writeContract(wagmiConfig, { address: WJ_ADDRESS, abi: wjABI, functionName: 'withdrawTo', args: [to as `0x${string}`, amount], account: walletStore.address as `0x${string}` })
     operationSuccess.value = `释放 J 交易已提交！哈希: ${hash.slice(0, 10)}...`
     await walletStore.refreshBalances()
     withdrawForm.value = { to: '', amount: '' }
@@ -158,14 +160,16 @@ const handleTransfer = async () => {
     const target = await resolveRecipient(transferForm.value.to, jnsLookup)
     if (!target.ok) { operationError.value = target.message; loadingOperation.value = false; return }
     const to = target.address
-    const { writeContract, switchChain } = await import('wagmi/actions')
+    const { writeContract } = await import('wagmi/actions')
     const { config: wagmiConfig } = await import('../stores/wallet')
-    try { await switchChain(wagmiConfig, { chainId: jouleverseChain.id }) } catch {
-      operationError.value = '请先在钱包中手动切换到 Jouleverse 网络（Chain ID: 3666，RPC: https://rpc.jnsdao.com）'
+    // 写前链校验（2026-12-23 收编到 utils/chain-guard）：回读确认 + 三态文案，失败即不发送
+    const guard = await ensureJouleverseChain(wagmiConfig)
+    if (!guard.ok) {
+      operationError.value = chainGuardMessage(guard)
       loadingOperation.value = false
       return
     }
-    const hash = await writeContract(wagmiConfig, { address: WJ_ADDRESS, abi: wjABI, functionName: 'transfer', args: [to as `0x${string}`, amount] })
+    const hash = await writeContract(wagmiConfig, { address: WJ_ADDRESS, abi: wjABI, functionName: 'transfer', args: [to as `0x${string}`, amount], account: walletStore.address as `0x${string}` })
     operationSuccess.value = `转账交易已提交！哈希: ${hash.slice(0, 10)}...`
     await walletStore.refreshBalances()
     transferForm.value = { to: '', amount: '' }

@@ -189,14 +189,14 @@ async function handleVote(isFor: boolean) {
   voteError.value = null
   voteTxHash.value = null
   try {
-    const hash = await vote(proposal.value.id, isFor)
+    const hash = await vote(proposal.value.id, isFor, walletStore.address)
     voteTxHash.value = hash
     await refreshVoteStatus()
     // 投票后静默刷新票数
     await load()
   } catch (error) {
     voteError.value = error instanceof SwitchChainError
-      ? '请先在钱包中手动切换到 Jouleverse 网络（Chain ID: 3666，RPC: https://rpc.jnsdao.com）'
+      ? error.message
       : mapVoteError(error)
   } finally {
     voteLoading.value = null

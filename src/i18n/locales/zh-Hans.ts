@@ -58,7 +58,6 @@ const zhHans = {
   newbieGasHint: '该地址持有 JTI 徽章但余额为 0，可从你的 WJ 释放 0.005 J 为它支付 gas。',
   newbieGasAction: '新手加油',
   newbieGasNoWallet: '请先连接钱包',
-  newbieGasWrongChain: '请先在钱包中手动切换到 Jouleverse 网络（Chain ID: 3666，RPC: https://rpc.jnsdao.com）',
   newbieGasSuccess: '已为新手加油！交易哈希: {hash}...',
   newbieGasFailed: '加油失败: {err}',
   // ── JNSDAO V（query 面板）──

@@ -356,7 +356,7 @@ async function handleVote(proposal: JNSVoteProposal, isFor: boolean) {
   state.error = null
   state.txHash = null
   try {
-    const hash = await vote(proposal.id, isFor)
+    const hash = await vote(proposal.id, isFor, walletStore.address)
     state.txHash = hash
     // 投票成功：静默刷新票数与已投票状态（不触发全屏 loading）
     await loadProposals({ silent: true })
@@ -367,7 +367,7 @@ async function handleVote(proposal: JNSVoteProposal, isFor: boolean) {
     }
   } catch (error) {
     state.error = error instanceof SwitchChainError
-      ? '请先在钱包中手动切换到 Jouleverse 网络（Chain ID: 3666，RPC: https://rpc.jnsdao.com）'
+      ? error.message
       : mapVoteError(error)
   } finally {
     state.loading = false

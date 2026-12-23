@@ -349,6 +349,8 @@ async function sendWrite() {
       abi: currentAbi(),
       functionName: fn.name,
       args,
+      // from 固定为界面已校验的账户（不传会取 wagmi state，可能与界面分叉）
+      ...(walletStore.address ? { account: walletStore.address as `0x${string}` } : {}),
     } as never)
     txHash.value = hash
     txStatus.value = 'pending'

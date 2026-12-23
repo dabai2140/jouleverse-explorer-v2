@@ -185,6 +185,8 @@ const submit = async () => {
       functionName: 'transfer',
       // ⚠️ 收方是 boundAddress（域名绑定地址），不是 owner
       args: [props.boundAddress as `0x${string}`, parsed.wei],
+      // from 固定为界面已校验的账户（不传会取 wagmi state，可能与界面分叉）
+      ...(walletStore.address ? { account: walletStore.address as `0x${string}` } : {}),
     })
     successMsg.value = `✅ 打赏已提交（${parsed.wj} WJ）Tx: ${hash.slice(0, 10)}…${hash.slice(-6)}`
     step.value = 'amount'

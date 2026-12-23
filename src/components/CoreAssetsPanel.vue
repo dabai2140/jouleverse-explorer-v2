@@ -427,6 +427,8 @@ async function submitRegister() {
       abi: jnsdaovABI,
       functionName: 'register',
       args: [hex as `0x${string}`],
+      // from 固定为界面已校验的账户（isSelf 用的是同一个 props.connectedAddress）
+      ...(props.connectedAddress ? { account: props.connectedAddress as `0x${string}` } : {}),
     })
     registerMsg.value = t('registerNpubSent')
     registerOk.value = true

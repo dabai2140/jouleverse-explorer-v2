@@ -27,7 +27,7 @@
 
     <!-- owner-only mint：v1 只在「域名不存在 + 本链 + 本人是合约 owner」时显示 🔨。
          ⚠️ 必须放在 domainInfo 块之外 —— 域名存在时 mint 没有意义，放在里面就永远看不见。 -->
-    <JnsMintPanel v-if="showMintPanel" @minted="onMinted" />
+    <JnsMintPanel v-if="showMintPanel" :connected-address="walletStore.address" @minted="onMinted" />
 
     <!-- ===== 域名信息 ===== -->
     <div v-if="domainInfo" class="domain-info">
@@ -449,6 +449,7 @@ const bindDomain = async () => {
       abi: jnsABI,
       functionName: 'bind',
       args: [domainInfo.value.name],
+      ...(walletStore.address ? { account: walletStore.address as `0x${string}` } : {}),
     })
     operationSuccess.value = `✅ 绑定交易已提交! Tx: ${hash.slice(0, 10)}...${hash.slice(-6)}`
     // 等待一段时间后刷新
@@ -474,6 +475,7 @@ const unbindDomain = async () => {
       abi: jnsABI,
       functionName: 'unbind',
       args: [BigInt(domainInfo.value.tokenId)],
+      ...(walletStore.address ? { account: walletStore.address as `0x${string}` } : {}),
     })
     operationSuccess.value = `✅ 解绑交易已提交! Tx: ${hash.slice(0, 10)}...${hash.slice(-6)}`
     setTimeout(refreshDomain, 8000)
@@ -512,6 +514,7 @@ const transferJnsDomain = async () => {
       abi: jnsABI,
       functionName: 'safeTransferFrom',
       args: [walletStore.address as `0x${string}`, toHex as `0x${string}`, BigInt(domainInfo.value.tokenId)],
+      account: walletStore.address as `0x${string}`,
     })
     operationSuccess.value = `✅ 域名已转移! Tx: ${hash.slice(0, 10)}...${hash.slice(-6)}`
     transferAddress.value = ''

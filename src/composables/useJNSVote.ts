@@ -2,21 +2,22 @@
 // v1 参考: docs/reference/jnsvote/jnsVoteInfoController.js
 
 import { ref, computed } from 'vue'
-import { writeContract, switchChain, waitForTransactionReceipt, simulateContract } from 'wagmi/actions'
+import { writeContract, waitForTransactionReceipt, simulateContract } from 'wagmi/actions'
 import { publicClient } from '../config/client'
-import { jouleverseChain } from '../config/chain'
 import { config as wagmiConfig } from '../stores/wallet'
 import { JNSVOTE_ADDRESS, JTI_ADDRESS, jnsVoteABI, jtiABI } from '../contracts/jnsvote'
 import { JNS_ADDRESS, jnsABI } from '../contracts/jns'
 import { jnsvoteDecision, approvalRate, representativeRate } from '../utils/jnsvote-decision'
 import { safeErrorMessage } from '../utils/error'
+import { ensureJouleverseChain, chainGuardMessage } from '../utils/chain-guard'
 
 const BLOCK_TIME_SEC = 15 // Jouleverse 平均出块时间（v1 用 15s 估算倒计时）
 
 // 切链失败（钱包不支持自动切换，需用户手动切换）
+// 2026-12-23：改由 utils/chain-guard 给出结局文案（取消 / 切了没过去 / 失败 三态分开）
 export class SwitchChainError extends Error {
-  constructor() {
-    super('钱包未切换到 Jouleverse 网络')
+  constructor(message = '钱包未切换到 Jouleverse 网络') {
+    super(message)
     this.name = 'SwitchChainError'
   }
 }
@@ -424,13 +425,10 @@ export function useJNSVote() {
 
   // 投赞成/反对票（写操作，需钱包签名）
   // 流程：确保链正确 → 发送交易 → 等待链上确认（合约 revert 时抛出，含 require reason）
-  async function vote(proposalId: number, isFor: boolean): Promise<`0x${string}`> {
-    // 1. 确保钱包在 Jouleverse 链上（已在目标链时 switchChain 直接成功）
-    try {
-      await switchChain(wagmiConfig, { chainId: jouleverseChain.id })
-    } catch {
-      throw new SwitchChainError()
-    }
+  async function vote(proposalId: number, isFor: boolean, account?: string | null): Promise<`0x${string}`> {
+    // 1. 写前链校验（2026-12-23 收编到 utils/chain-guard）：回读确认 + 三态文案
+    const guard = await ensureJouleverseChain(wagmiConfig)
+    if (!guard.ok) throw new SwitchChainError(chainGuardMessage(guard))
 
     // 2. 发送交易（wagmi 内部先 simulate 预估 gas，合约 revert 会在此阶段抛出）
     const hash = isFor
@@ -439,12 +437,15 @@ export function useJNSVote() {
           abi: jnsVoteABI,
           functionName: 'voteFor',
           args: [BigInt(proposalId)],
+          // 写前把 from 固定为界面已校验的账户（不传则取 wagmi state，可能与界面分叉）
+          ...(account ? { account: account as `0x${string}` } : {}),
         })
       : await writeContract(wagmiConfig, {
           address: JNSVOTE_ADDRESS,
           abi: jnsVoteABI,
           functionName: 'voteAgainst',
           args: [BigInt(proposalId)],
+          ...(account ? { account: account as `0x${string}` } : {}),
         })
 
     // 3. 等待链上确认

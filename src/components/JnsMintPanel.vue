@@ -37,6 +37,17 @@ import { config as wagmiConfig } from '@/stores/wallet'
 import { ensureJouleverseChain, chainGuardMessage } from '@/utils/chain-guard'
 import { JvActionButton } from '../design-system'
 
+interface Props {
+  /**
+   * 已连接的钱包地址（未连接传 null）。
+   * 显式传进来而不是组件内 useWalletStore()：本组件在 jns-mint-panel.spec 里
+   * 不带 pinia 挂载（既有 16 条用例都没装），组件内取 store 会全部打挂；
+   * 且写操作的 from 必须固定为界面已校验的账户（不传会取 wagmi state，可能分叉）。
+   */
+  connectedAddress?: string | null
+}
+const props = withDefaults(defineProps<Props>(), { connectedAddress: null })
+
 const emit = defineEmits<{ (e: 'minted'): void }>()
 
 const name = ref('')
@@ -63,6 +74,7 @@ const submit = async () => {
       abi: jnsABI,
       functionName: 'claim',
       args: [checked.name],
+      ...(props.connectedAddress ? { account: props.connectedAddress as `0x${string}` } : {}),
     })
     successMsg.value = `✅ 铸造交易已提交（${checked.name}.j）Tx: ${hash.slice(0, 10)}…${hash.slice(-6)}`
     name.value = ''
