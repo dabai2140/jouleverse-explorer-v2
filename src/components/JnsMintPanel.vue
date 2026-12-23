@@ -34,6 +34,7 @@ import { ref } from 'vue'
 import { validateMintName } from '@/utils/jns-endorse'
 import { JNS_ADDRESS, jnsABI } from '@/contracts/jns'
 import { config as wagmiConfig } from '@/stores/wallet'
+import { ensureJouleverseChain, chainGuardMessage } from '@/utils/chain-guard'
 import { JvActionButton } from '../design-system'
 
 const emit = defineEmits<{ (e: 'minted'): void }>()
@@ -53,8 +54,10 @@ const submit = async () => {
   successMsg.value = ''
   submitting.value = true
   try {
-    const { writeContract, switchChain } = await import('wagmi/actions')
-    try { await switchChain(wagmiConfig, { chainId: 3666 }) } catch {}
+    const { writeContract } = await import('wagmi/actions')
+    // 写前链校验（2026-12-23）：原来 switchChain 的失败被 catch {} 吞掉，仍会继续发交易
+    const guard = await ensureJouleverseChain(wagmiConfig)
+    if (!guard.ok) { errorMsg.value = chainGuardMessage(guard); submitting.value = false; return }
     const hash = await writeContract(wagmiConfig, {
       address: JNS_ADDRESS,
       abi: jnsABI,

@@ -83,6 +83,7 @@ import { ref, computed, watch } from 'vue'
 import { parseEndorseAmount, ENDORSE_PRESETS, MAX_ENDORSE_WJ } from '@/utils/jns-endorse'
 import { WJ_ADDRESS, wjABI } from '@/contracts/wj'
 import { config as wagmiConfig } from '@/stores/wallet'
+import { ensureJouleverseChain, chainGuardMessage } from '@/utils/chain-guard'
 import { useWalletStore } from '@/stores/wallet'
 import { JvActionButton } from '../design-system'
 
@@ -174,8 +175,10 @@ const submit = async () => {
   successMsg.value = ''
   submitting.value = true
   try {
-    const { writeContract, switchChain } = await import('wagmi/actions')
-    try { await switchChain(wagmiConfig, { chainId: 3666 }) } catch { /* 已在本链或用户拒切，交给写调用报错 */ }
+    const { writeContract } = await import('wagmi/actions')
+    // 写前链校验（2026-12-23）：原来 switchChain 的失败被 catch {} 吞掉，仍会继续发交易
+    const guard = await ensureJouleverseChain(wagmiConfig)
+    if (!guard.ok) { submitError.value = chainGuardMessage(guard); submitting.value = false; return }
     const hash = await writeContract(wagmiConfig, {
       address: WJ_ADDRESS,
       abi: wjABI,
