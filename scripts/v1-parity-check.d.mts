@@ -49,3 +49,13 @@ export function lastVerifiedNotice(
   lastVerified: LastVerified | undefined,
   options: { behind?: number | null },
 ): string | null
+
+// ── 2026-12-23：§2.3 字段级清单「引用即校验」 ──
+export const FIELD_REF_ALLOW: Map<string, string>
+export function extractFieldSection(markdown: string): string | null
+export function fieldFileRefs(markdown: string): string[] | null
+export function checkFieldRefs(
+  markdown: string,
+  root: string,
+  opts?: { exists?: (p: string) => boolean },
+): { errors: string[]; refs: number }

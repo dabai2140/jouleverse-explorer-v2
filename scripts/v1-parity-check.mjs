@@ -376,6 +376,85 @@ export function checkChecklistTable(markdown, manifest) {
   return { errors }
 }
 
+// ── 4.5 §2.3 字段级清单「引用即校验」（2026-12-23 补）──────────
+//
+// 背景：§2.1 路由表 2026-12-18 起有 checkChecklistTable 逐行守状态，
+// 但 §2.3 字段级清单是**散文表、没有任何门禁** → 12-09 与 12-21 各腐烂 15 行 /
+// 7 行（写「❌ 未实现」而代码早在半月前合入）。两次都是人肉逐页复核才纠回来。
+//
+// 这里只做**能机器判的那一半**：§2.3 里用反引号点名的仓内文件必须真实存在。
+// 文件名漂移/被删但仍写「✅ 有 xxx.ts」是腐烂的第一形态，且 100% 可离线判。
+// 文案语义（是否 bug 当特性、口径对不对）机器判不了，留给人工复核注。
+//
+// 两处豁免（必须是「写清理由」的显式清单，不是静默白名单）：
+//   1) v1 源文件（abi-decoder.js / solcWorker.js / contractVerificationService.js /
+//      golden_idx.json）—— 在 v1 仓库里，v2 没有同名文件，是对照引文；
+//   2) 已作废条目（PR #92 撤销的 src/utils/energy.ts / scripts/smoke-energy.mjs /
+//      tests/energy.spec.ts）—— 文中明写「PR #92 已关闭…全部作废」。
+// 反向：豁免清单里的条目若**现在存在**了 → 说明豁免过期，同样报错。
+
+export const FIELD_REF_ALLOW = new Map([
+  ['abi-decoder.js', 'v1 源文件（对照引文，v2 无同名文件）'],
+  ['solcWorker.js', 'v1 源文件（对照引文）'],
+  ['contractVerificationService.js', 'v1 源文件（对照引文）'],
+  ['golden_idx.json', 'v1 源脚本产物（对照引文）'],
+  ['src/utils/energy.ts', 'PR #92 已关闭，文中明写全部作废'],
+  ['scripts/smoke-energy.mjs', 'PR #92 已关闭，文中明写全部作废'],
+  ['tests/energy.spec.ts', 'PR #92 已关闭，文中明写全部作废'],
+])
+
+const REF_ROOTS = ['', 'src/', 'src/components/', 'src/views/', 'src/utils/', 'src/config/', 'src/contracts/', 'tests/', 'scripts/', 'docs/']
+
+/** 取 §2.3 小节的文本。找不到返回 null。 */
+export function extractFieldSection(markdown) {
+  const start = markdown.indexOf('### 2.3')
+  if (start < 0) return null
+  const rest = markdown.slice(start + 7)
+  const next = rest.search(/^## /m)
+  return next < 0 ? rest : rest.slice(0, next)
+}
+
+/** §2.3 里看着像「仓内文件」的反引号 token。 */
+export function fieldFileRefs(markdown) {
+  const section = extractFieldSection(markdown)
+  if (section === null) return null
+  const out = new Set()
+  for (const m of section.matchAll(/`([^`]+)`/g)) {
+    const t = m[1].trim()
+    if (!t || t.includes('{') || t.includes('*') || t.includes(' ')) continue
+    if (/^(src|tests|docs|scripts)\//.test(t)
+      || /^(components|utils|config)\//.test(t)
+      || /^[A-Za-z0-9_][\w.-]*\.(vue|ts|mjs|js|json|md|sol)$/.test(t)) out.add(t)
+  }
+  return [...out].sort()
+}
+
+/**
+ * 校验 §2.3 点名的仓内文件是否存在。
+ * @param {string} markdown v1-parity-checklist.md 全文
+ * @param {string} root 仓库根
+ * @param {{ exists?: (p: string) => boolean }} [opts] 便于单测注入
+ */
+export function checkFieldRefs(markdown, root, opts = {}) {
+  const errors = []
+  const exists = opts.exists ?? (p => existsSync(p))
+  const section = extractFieldSection(markdown)
+  if (section === null) return { errors: ['找不到 ### 2.3 小节（表结构变了就拒绝对空表放行）'], refs: 0 }
+  const refs = fieldFileRefs(markdown) ?? []
+  if (!refs.length) return { errors: ['§2.3 里没解析出任何文件引用（解析器失效，拒绝空表假绿）'], refs: 0 }
+
+  for (const ref of refs) {
+    const allow = FIELD_REF_ALLOW.get(ref)
+    const found = REF_ROOTS.map(r => join(root, r + ref)).find(p => exists(p))
+    if (allow) {
+      if (found) errors.push(`§2.3 豁免清单已过期：${ref} 现在存在了（理由：${allow}）→ 请从 FIELD_REF_ALLOW 删除`)
+      continue
+    }
+    if (!found) errors.push(`§2.3 引用的文件不存在：${ref}（文档写「有 xxx」但仓里没有 → 要么文档腐烂，要么路径写错）`)
+  }
+  return { errors, refs: refs.length }
+}
+
 // ── 3. CLI ────────────────────────────────────────────────────
 
 function readJson(file) {
@@ -493,11 +572,12 @@ function main() {
   )
   errors.push(...manifestErrors)
 
+  const checklistText = readFileSync(resolve(ROOT, 'docs/v1-parity-checklist.md'), 'utf8')
   // 人读版 §2.1 表 vs manifest（2026-12-18 补）：此前 6 行状态腐烂近一个月无人发现
-  errors.push(...checkChecklistTable(
-    readFileSync(resolve(ROOT, 'docs/v1-parity-checklist.md'), 'utf8'),
-    manifest,
-  ).errors)
+  errors.push(...checkChecklistTable(checklistText, manifest).errors)
+  // §2.3 字段级清单引用的仓内文件必须存在（2026-12-23 补）：此前该节无任何门禁，腐烂过两次
+  const fieldRefs = checkFieldRefs(checklistText, ROOT)
+  errors.push(...fieldRefs.errors)
 
   for (const hint of staleHints) {
     console.log(`⚠️  stale：${hint} 的路由已存在，清单仍标记 missing —— 请核对并翻转状态`)
