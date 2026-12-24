@@ -167,7 +167,7 @@
   2. **RPC 零负担**：`isOwner` 前置短路——非签名人 1 次 call 即返回，不触发后续扫描；签名人亦只对过滤后少数交易读确认状态。
   3. **防造死提案**：`timeBegin > currentBlock` 在表单端 + 执行端双层硬校验。合约侧 `vote()` 要求 `timeBegin < block.number < timeEnd`；`disableProposal` / `reenableProposal` 检查链上原 `timeBegin`，开始后不可执行。注意 `modifyProposal` 检查的是入参的新 `timeBegin`，不能据此声称合约禁止修改已开始提案（见 `docs/reference/jnsvote/jns_vote.sol`）。若产品要求“开始后不可修改”，三操作后续实现须在提交端和执行端独立复核链上原开始高度；本 PR #66 不涉及治理写操作。
 
-  已知非阻塞瑕疵（后续可改）：① `executeTx(txId)` 在 composable 层不校验 txId 归属（当前唯一调用点已过滤，安全；属防御深度缺口）；② `getConfirmations` 读取失败时静默降级为空数组，已确认过的签名人仍看到「确认」按钮，点击会 revert；③ `isTxExpired` 用 `<=`，`timeBegin == currentBlock` 时其实下一块即可投票，被偏保守禁掉。
+  原记的三条「非阻塞瑕疵」已全部修掉（2026-12-24 复核代码，逐条对齐）：① `executeTx` 现在走 `preflightTx`，读链上 `transactions` 复核「目标 + value + selector + 与审阅数据一致」后再发交易（PR #66，`src/composables/useJNSVoteGovernance.ts` 的 `preflightTx`）；② `getConfirmations`/`isConfirmed` 任一读取失败即置 `confirmationUnknown`，视图显示「确认状态未知」并**隐藏**确认/执行按钮（PR #66）；③ `isTxExpired` 已改由 `blockReady` + 操作类型分别判定：治理四类操作都要求 `block.number < timeBegin`（合约 `createProposal` 之外的 modify/disable/reenable 均 `require(block.number < timeBegin)`），因此对治理端用 `<=` 才是对的（投票端才有 `>` 语义，别把两处判据混用）。
 
 ---
 
