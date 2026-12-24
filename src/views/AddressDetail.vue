@@ -237,7 +237,7 @@ import ContractSourceSection from '../components/ContractSourceSection.vue'
 import { publicClient } from '../config/client'
 import { encodeJVA, detectAddressFormat, normalizeToHex } from '../utils/jvaddress'
 import { JvLoading, JvPageState, JvHashText, JvActionButton } from '../design-system'
-import { initTimeCache, getYearBlockRange, getAvailableYears, getAvgBlockTime } from '../utils/timestamp-to-block'
+import { initTimeCache, getCalibratedYearBlockRange, getAvailableYears, getAvgBlockTime } from '../utils/timestamp-to-block'
 import { decideNewbieGas, NEWBIE_GAS_AMOUNT_J } from '../utils/newbie-gas'
 import { useWalletStore } from '../stores/wallet'
 import { t } from '../i18n'
@@ -447,7 +447,11 @@ const loadTransactions = async (year: number, seq = loadSeq) => {
     if (isStale(seq)) return
     availableYears.value = getAvailableYears(latestBlock)
 
-    const { fromBlock, toBlock } = getYearBlockRange(year)
+    // 年份区块区间：2026-12-24 起改用迭代校准（原全局均值会把年初高估上万块，导致年初整段漏查）
+    const { fromBlock, toBlock } = await getCalibratedYearBlockRange(year, {
+      timestampOf: async (n) => Number((await publicClient.getBlock({ blockNumber: n })).timestamp),
+    })
+    if (isStale(seq)) return
     const addr = hexAddress.value.toLowerCase()
     const paddedAddr = ('0x' + '0'.repeat(24) + addr.slice(2)) as `0x${string}`
 
