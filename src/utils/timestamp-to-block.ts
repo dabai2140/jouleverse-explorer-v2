@@ -111,7 +111,14 @@ export async function calibrateBlockForTimestamp(
   if (block < 1n) block = 1n
 
   for (let round = 0; round < MAX_CALIBRATION_ROUNDS; round++) {
-    const ts = await deps.timestampOf(block)
+    let ts: number
+    try {
+      ts = await deps.timestampOf(block)
+    } catch {
+      // 读不到该块的时间戳（典型：目标在未来，估算点尚未出块 —— 例如「今年」的区间右端是明年 1 月 1 日）：
+      // 无法再精修，保留当前估算。区间右端超出链头对 eth_getLogs 无影响（节点会截到链头）。
+      return block
+    }
     // 锚点：区块 1；间隔 = block - 1 个出块间隔
     const spans = Number(block - 1n)
     if (spans <= 0) return block

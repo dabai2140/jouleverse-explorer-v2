@@ -152,3 +152,30 @@ function invertPiecewise(target: number): number {
   }
   return lo
 }
+
+describe('未来目标（「今年」区间的右端是明年 1 月 1 日）', () => {
+  it('估算点尚未出块（getBlock 抛 BlockNotFound）时保留粗估，不把异常抛给调用方', async () => {
+    // 这正是上线后实测踩到的一次：year=2026 的 toBlock 估算到 8916693 > 链头 8856609
+    const failing = { timestampOf: async () => { throw new Error('BlockNotFoundError') } }
+    const target = Date.UTC(2027, 0, 1) / 1000
+    const got = await calibrateBlockForTimestamp(target, failing)
+    expect(got).toBe(estimateBlockForYear(2027))
+    // 区间右端超出链头是允许的（eth_getLogs 会截到链头），左端必须仍然覆盖今年
+    const range = await getCalibratedYearBlockRange(2026, failing)
+    expect(range.toBlock).toBeGreaterThan(REAL.firstBlockOfYear[2026])
+  })
+
+  it('读取失败与「时间戳不可信」走同一兜底：返回当前估算而非 1', async () => {
+    const target = Date.UTC(2025, 0, 1) / 1000
+    const before = estimateBlockForYear(2025)
+    let calls = 0
+    const reader = { timestampOf: async () => { calls++; if (calls === 1) return piecewiseTs(Number(before)); throw new Error('boom') } }
+    const got = await calibrateBlockForTimestamp(target, reader)
+    // 首轮 tx 用真实时间戳算出 next（已收敛到真值附近），之后抛错 → 必须保留 next 而不是退回 1
+    expect(got).toBeGreaterThan(1n)
+    expect(Number(got)).toBeLessThan(Number(before)) // 校准生效，朝真值方向修正
+    // 只成功校准 1 轮就是「粗估 → 局部均值」那一步：误差从 9.5k 量级降到几十块（不要求到 ≤2，那是 2 轮以后）
+    const truth = BigInt(Math.floor(invertPiecewise(target)))
+    expect(Math.abs(Number(got - truth))).toBeLessThan(100)
+  })
+})
